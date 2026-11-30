@@ -225,6 +225,20 @@ export const CSS = `
 .ib.on-dot::after { content: ""; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 999px; background: var(--k-pink); box-shadow: 0 0 0 1.5px var(--k-bg); }
 .me-btn { width: 28px; height: 28px; border-radius: 999px; display: flex; align-items: center; justify-content: center; transition: background-color 140ms ease; }
 .me-btn:hover { background: var(--k-hover); }
+.p-home { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* Going between the list and a thread (see slide() in panel.ts): both pages share the panel for a moment. */
+.panel.paging { overflow: hidden; transition: opacity 160ms ease, translate 260ms var(--k-ease), scale 260ms var(--k-ease), box-shadow 200ms ease, height 320ms cubic-bezier(.32,.72,0,1); }
+.p-home[data-out], .p-thread[data-out] { pointer-events: none; }
+/* While the height eases, the pages keep their own size and the panel clips them: nothing inside reflows or moves. */
+.panel.paging > .p-home, .panel.paging > .p-thread { flex: none; }
+.p-home[data-out="forward"], .p-thread[data-out="forward"] { animation: lx-page-out-left 180ms var(--k-ease-in) both; }
+.p-home[data-out="back"], .p-thread[data-out="back"] { animation: lx-page-out-right 180ms var(--k-ease-in) both; }
+.p-home[data-in="forward"], .p-thread[data-in="forward"] { animation: lx-page-in-right 320ms cubic-bezier(.32,.72,0,1) 50ms both; }
+.p-home[data-in="back"], .p-thread[data-in="back"] { animation: lx-page-in-left 320ms cubic-bezier(.32,.72,0,1) 50ms both; }
+@keyframes lx-page-out-left { to { opacity: 0; transform: translateX(-18px); filter: blur(1px); } }
+@keyframes lx-page-out-right { to { opacity: 0; transform: translateX(18px); filter: blur(1px); } }
+@keyframes lx-page-in-right { from { opacity: 0; transform: translateX(22px); } }
+@keyframes lx-page-in-left { from { opacity: 0; transform: translateX(-22px); } }
 .p-list { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
 .p-row { display: flex; gap: 8px; padding: 8px; border-radius: 8px; cursor: pointer; transition: background-color 120ms ease; }
 .p-row:hover, .p-row:focus-visible { background: var(--k-row); }
@@ -269,7 +283,6 @@ export const CSS = `
 .tick { width: 12px; display: flex; flex: none; }
 .p-menu.me { width: 248px; padding: 12px; display: block; }
 .me-title { font-weight: 600; }
-.me-none { margin: 0; font-size: 12px; line-height: 16px; color: var(--k-t2); }
 .p-menu.me .well { margin-top: 8px; padding: 6px 12px; }
 .me-tag { margin: 8px 0 0; font-size: 12px; line-height: 16px; color: var(--k-t2); }
 .me-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }

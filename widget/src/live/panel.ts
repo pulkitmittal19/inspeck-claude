@@ -49,7 +49,8 @@ export function createPanel(ui: HTMLElement, comments: Comments, me: Me, onToggl
   const nav = h('div', { class: 'p-nav', hidden: true })
   const slot = h('div', { class: 'slot' })
   const view = h('div', { class: 'p-thread', hidden: true }, nav, slot)
-  const panel = h('aside', { class: 'panel', hidden: true, 'aria-label': 'Comments' }, head, list, view)
+  const home = h('div', { class: 'p-home' }, head, list)
+  const panel = h('aside', { class: 'panel', hidden: true, 'aria-label': 'Comments' }, home, view)
   const menu = h('div', { class: 'menu p-menu', hidden: true })
   ui.append(panel, menu)
 
@@ -117,11 +118,10 @@ export function createPanel(ui: HTMLElement, comments: Comments, me: Me, onToggl
     /* On another page: go there, and its thread opens (the same link ⋯ › Copy link makes). */
     if (c.page !== comments.page) { location.href = `${c.url.replace(/#.*$/, '')}#inspeck=${id}`; return }
     if (!comments.showIn(id, slot)) return
+    const from = showing ? null : home
     showing = id
-    list.hidden = true
-    head.hidden = true
-    view.hidden = false
     drawNav()
+    if (from) slide(from, view, 'forward')
     const el = queryDeep(c.element.selector)
     el?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   }
@@ -139,11 +139,43 @@ export function createPanel(ui: HTMLElement, comments: Comments, me: Me, onToggl
   }
 
   function backToList(): void {
+    /* Once: closing the thread already brings the panel back here. */
+    if (!showing) return
     showing = null
-    view.hidden = true
-    list.hidden = false
-    head.hidden = false
     draw()
+    slide(view, home, 'back')
+  }
+
+  /* Between the list and a thread: the old page slides out and fades, the new one slides in a beat later from the
+     side it's going to, and the panel's height eases from one to the other. Like the notes widget's settings pages. */
+  let settle: (() => void) | null = null
+  function slide(from: HTMLElement, to: HTMLElement, dir: 'forward' | 'back'): void {
+    settle?.()
+    if (panel.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) { from.hidden = true; to.hidden = false; return }
+    const before = panel.offsetHeight
+    /* The old page stays where it is, out of the flow, while it goes. */
+    from.style.cssText = `position:absolute;left:${from.offsetLeft}px;top:${from.offsetTop}px;width:${from.offsetWidth}px;height:${from.offsetHeight}px`
+    from.dataset.out = dir
+    to.hidden = false
+    to.dataset.in = dir
+    panel.classList.add('paging')
+    /* The height eases on a set height, cleared after. */
+    const after = panel.offsetHeight
+    panel.style.height = `${before}px`
+    void panel.offsetHeight
+    panel.style.height = `${after}px`
+    const done = () => {
+      clearTimeout(timer)
+      panel.style.height = ''
+      from.hidden = true
+      from.style.cssText = ''
+      delete from.dataset.out
+      delete to.dataset.in
+      panel.classList.remove('paging')
+      settle = null
+    }
+    const timer = setTimeout(done, 380)
+    settle = done
   }
 
   function step(dir: -1 | 1): boolean {
@@ -179,17 +211,14 @@ export function createPanel(ui: HTMLElement, comments: Comments, me: Me, onToggl
   function showMe(): void {
     clear(menu)
     menu.className = 'menu p-menu me'
-    if (!me.name) {
-      menu.append(h('p', { class: 'me-none' }, 'You’ll be asked your name the first time you comment or reply.'))
-    } else {
-      const field = h('input', { id: 'lx-rename', 'data-field': 'rename', value: me.name, autocomplete: 'name', 'aria-label': 'Your name', spellcheck: 'false' })
-      menu.append(
-        h('label', { class: 'me-title', for: 'lx-rename' }, 'Your name'),
-        h('label', { class: 'well' }, field),
-        h('p', { class: 'me-tag' }, 'People tag you as ', h('span', { class: 'mention' }, `@${me.name.split(/\s+/)[0]}`)),
-        h('div', { class: 'me-foot' }, h('button', { class: 'pill gh', 'data-action': 'p-me-cancel' }, 'Cancel'), h('button', { class: 'pill pk', 'data-action': 'p-me-save', disabled: true }, 'Save')),
-      )
-    }
+    /* The same form with or without a name: given here first, it isn't asked when you comment. */
+    const field = h('input', { id: 'lx-rename', 'data-field': 'rename', value: me.name, placeholder: 'Your name', autocomplete: 'name', 'aria-label': 'Your name', spellcheck: 'false' })
+    menu.append(
+      h('label', { class: 'me-title', for: 'lx-rename' }, 'Your name'),
+      h('label', { class: 'well' }, field),
+      h('p', { class: 'me-tag', hidden: !me.name }, 'People tag you as ', h('span', { class: 'mention' }, `@${me.name.split(/\s+/)[0]}`)),
+      h('div', { class: 'me-foot' }, h('button', { class: 'pill gh', 'data-action': 'p-me-cancel' }, 'Cancel'), h('button', { class: 'pill pk', 'data-action': 'p-me-save', disabled: true }, 'Save')),
+    )
     placeMenu(meBtn)
     const f = menu.querySelector<HTMLInputElement>('input')
     if (f) { f.focus(); f.select() }
@@ -204,8 +233,9 @@ export function createPanel(ui: HTMLElement, comments: Comments, me: Me, onToggl
   function renamed(field: HTMLInputElement): void {
     const v = field.value.trim()
     ;(menu.querySelector('[data-action="p-me-save"]') as HTMLButtonElement).disabled = !v || v === me.name
-    const tag = menu.querySelector('.me-tag .mention')
-    if (tag) tag.textContent = `@${v.split(/\s+/)[0] ?? ''}`
+    const tag = menu.querySelector<HTMLElement>('.me-tag')!
+    tag.hidden = !v
+    tag.querySelector('.mention')!.textContent = `@${v.split(/\s+/)[0] ?? ''}`
   }
   function saveRename(): void {
     const v = (menu.querySelector('[data-field="rename"]') as HTMLInputElement | null)?.value.trim()
@@ -274,9 +304,9 @@ export function createPanel(ui: HTMLElement, comments: Comments, me: Me, onToggl
     if (!on && showing) comments.close()
     isOpen = on
     showing = null
+    settle?.()
     view.hidden = true
-    list.hidden = false
-    head.hidden = false
+    home.hidden = false
     menu.hidden = true
     if (on) { panel.hidden = false; enter(panel); draw(); place() } else leave(panel, 140)
     onToggle(on)

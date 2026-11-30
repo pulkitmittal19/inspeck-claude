@@ -573,6 +573,31 @@ test.describe('comments panel', () => {
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('inspeck-live:me')).name)).toBe('Rahul Shah')
   })
 
+  test('no name yet: it can be given behind the avatar, and then a reply goes without asking', async ({ page }) => {
+    await expect(panel(page).locator('.me-btn .av.anon')).toHaveCount(0)
+    await openPanel(page)
+    await expect(panel(page).locator('.me-btn .av.anon')).toHaveCount(1)
+    await panel(page).locator('[data-action="p-me"]').click()
+    const field = shadow(page).locator('[data-field="rename"]')
+    await expect(field).toHaveValue('')
+    await expect(field).toHaveAttribute('placeholder', 'Your name')
+    await expect(shadow(page).locator('.me-tag')).toBeHidden()
+    await expect(shadow(page).locator('[data-action="p-me-save"]')).toBeDisabled()
+    await field.fill('Priya Sharma')
+    await expect(shadow(page).locator('.me-tag .mention')).toHaveText('@Priya')
+    await shadow(page).locator('[data-action="p-me-save"]').click()
+    await expect(panel(page).locator('.me-btn .av')).toHaveText('PS')
+    await rows(page).nth(0).click()
+    await page.waitForTimeout(450)
+    const slot = panel(page).locator('.slot')
+    const before = await slot.locator('.msg').count()
+    await slot.locator('[data-field="reply"]').fill('Looks good now')
+    await page.keyboard.press('Enter')
+    await expect(slot.locator('.msg')).toHaveCount(before + 1)
+    await expect(slot.locator('.reply.ask')).toHaveCount(0)
+    await expect(slot.locator('.msg').last().locator('.who b')).toHaveText('Priya Sharma')
+  })
+
   test('the panel moves by its header and stays where it was left', async ({ page }) => {
     await openPanel(page)
     await page.waitForTimeout(400) /* settled: it arrives with a small scale */
