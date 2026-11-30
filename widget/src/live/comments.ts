@@ -1,7 +1,8 @@
 /* Comments on this page: the comment box, pins, threads, replies, @-tags.
  *
  * - Pins show only while Inspeck is open, each on its element (found again by core/refind, the notes widget's
- *   rules). An element that's gone keeps its pin where it was, faded: never on something else.
+ *   rules). A pin shows only while its element is on screen: a view the page has hidden (one HTML file with
+ *   many views) or an element that's gone shows none, and the panel lists those apart. Never on something else.
  * - The comment box asks only for the comment; the first time, Post moves on to one question, your name.
  * - A box holding unsent words never vanishes on a click elsewhere: it shakes, says so, and keeps them.
  * - Comments from other people come in as they're written (the store tells us).
@@ -45,6 +46,8 @@ export interface Comments {
   showIn(id: string, slot: HTMLElement): boolean
   /** A message's words with its @-tags marked, for the panel's previews. */
   rich(m: Message, c: LiveComment): Array<string | HTMLElement>
+  /** Its element is on screen now (this page's comments only), so it has a pin. */
+  onScreen(id: string): boolean
   /** Resolve (with Undo) or reopen from the list. */
   quickStatus(id: string, status: 'open' | 'resolved'): void
   /** A comment box or a thread is showing. */
@@ -167,7 +170,7 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
       const first = c.messages[0]
       const n = c.messages.length
       pins.append(h('button', {
-        class: 'pin', 'data-action': 'pin', 'data-id': c.id, 'aria-label': `Comment by ${first.by.name}${n > 1 ? `, ${replies(n - 1)}` : ''}`,
+        class: 'pin', 'data-action': 'pin', 'data-id': c.id, hidden: true, 'aria-label': `Comment by ${first.by.name}${n > 1 ? `, ${replies(n - 1)}` : ''}`,
         style: `background:${colorOf(first.by.id)}`,
       }, letters(first.by.name)))
     }
@@ -175,17 +178,22 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
   }
 
   /* Pins and the open card follow their element every frame while shown (scrolling, layout shifts, menus). */
+  let onScreenNow = ''
   function frame(): void {
     raf = 0
+    let seen = ''
     for (const p of Array.from(pins.children) as HTMLElement[]) {
       const c = find(p.dataset.id!)
       if (!c) continue
       const at = placeOf(c)
-      /* Centred on the spot: the element's top-right corner. */
+      /* Centred on the spot: the element's top-right corner. Not on screen (another view, or gone): no pin. */
       p.style.translate = `${Math.round(at.x - 12)}px ${Math.round(at.y - 12)}px`
-      p.classList.toggle('lost', !at.found)
+      p.hidden = !at.found
+      if (at.found) seen += c.id + ' '
       p.classList.toggle('on', thread === c.id)
     }
+    /* The page switched views: the panel's order follows. */
+    if (seen !== onScreenNow) { onScreenNow = seen; hooks.listed() }
     if (!card.hidden && box === card) placeCard()
     if (visible) raf = nextFrame(frame)
   }
@@ -747,6 +755,7 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
       return true
     },
     rich: (m, c) => richText(m, c),
+    onScreen(id) { const c = find(id); return !!c && c.page === page && placeOf(c).found },
     quickStatus(id, status) {
       if (!find(id)) return
       void change(store.setStatus(id, status, me)).then(() => status === 'resolved'

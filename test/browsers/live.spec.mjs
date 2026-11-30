@@ -419,7 +419,7 @@ test.describe('comments', () => {
     await expect(shadow(page).locator('.card.thread .msg p')).toHaveText(['The button text gets cut off on my phone.'])
   })
 
-  test('a comment stays on its element when the page changes around it, and fades where it was when that is gone', async ({ page }) => {
+  test('a comment stays on its element when the page changes around it; once its element is off screen it has no pin and the panel lists it apart', async ({ page }) => {
     await seed(page, [seeded()])
     const html = readFileSync(join(cloud, 'dev', 'northstar.html'), 'utf8')
     /* A new plan card before the others: every position on the page moves. */
@@ -428,7 +428,7 @@ test.describe('comments', () => {
     await page.keyboard.press('c')
     const pin = shadow(page).locator('.pin')
     await expect(pin).toHaveCount(1)
-    await expect(pin).not.toHaveClass(/lost/)
+    await expect(pin).toBeVisible()
     const near = await page.evaluate(() => {
       const b = document.querySelector('.btn.primary').getBoundingClientRect()
       const p = document.querySelector('inspeck-live').shadowRoot.querySelector('.pin').getBoundingClientRect()
@@ -437,8 +437,20 @@ test.describe('comments', () => {
       return x >= b.left && x <= b.right + 12 && y >= b.top - 14 && y <= b.bottom
     })
     expect(near, 'the pin sits on the Pro button').toBe(true)
+    /* One HTML file with many views: the view holding it is hidden. No pin; the panel lists it apart. */
+    await page.evaluate(() => { document.querySelector('.plans').style.display = 'none' })
+    await expect(pin).toBeHidden()
+    await shadow(page).locator('[data-action="inbox"]').click()
+    const panelEl = shadow(page).locator('.panel')
+    await expect(panelEl.locator('.p-sub')).toHaveText('Not on screen right now')
+    await expect(panelEl.locator('.p-sub + .p-row')).toHaveCount(1)
+    /* Back on screen: the pin returns and the panel's line goes. */
+    await page.evaluate(() => { document.querySelector('.plans').style.display = '' })
+    await expect(pin).toBeVisible()
+    await expect(panelEl.locator('.p-sub')).toHaveCount(0)
+    /* Gone for good: no pin either. */
     await page.evaluate(() => document.querySelector('.btn.primary').remove())
-    await expect(pin).toHaveClass(/lost/)
+    await expect(pin).toBeHidden()
   })
 })
 

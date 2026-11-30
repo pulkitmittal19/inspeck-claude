@@ -68,8 +68,11 @@ export function createPanel(ui: HTMLElement, comments: Comments, me: Me, onToggl
       .filter(c => (showResolved || c.status === 'open') && (scope === 'all' || c.page === here))
       .sort((a, b) => (a.status === 'resolved' ? 1 : 0) - (b.status === 'resolved' ? 1 : 0) ||
         (scope === 'all' ? (b.page === here ? 1 : 0) - (a.page === here ? 1 : 0) : 0) ||
+        (away(a) ? 1 : 0) - (away(b) ? 1 : 0) ||
         Date.parse(b.messages[0].at) - Date.parse(a.messages[0].at))
   }
+  /** On this page, open, but its element isn't on screen now (another view of the page, or gone). */
+  const away = (c: LiveComment) => c.status === 'open' && c.page === comments.page && !comments.onScreen(c.id)
   const mentionsMe = (c: LiveComment) => c.messages.some(m => m.mentions.includes(me.id))
 
   /* ---------- drawing ---------- */
@@ -88,7 +91,11 @@ export function createPanel(ui: HTMLElement, comments: Comments, me: Me, onToggl
       list.append(h('div', { class: 'empty' }, scope === 'all' ? 'No open comments on any page.' : `No open comments on ${pageName(comments.page)}.`))
       return
     }
-    for (const c of items) list.append(row(c))
+    const firstAway = items.find(away)
+    for (const c of items) {
+      if (c === firstAway) list.append(h('div', { class: 'p-sub' }, 'Not on screen right now'))
+      list.append(row(c))
+    }
   }
 
   /** One calm row: name and time (and, across pages, the page at the far end), the comment, then how many replies.

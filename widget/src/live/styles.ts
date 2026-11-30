@@ -113,7 +113,6 @@ export const CSS = `
   transition: box-shadow 140ms ease, opacity 140ms ease, transform 180ms var(--k-ease); animation: lx-pin 260ms var(--k-ease); }
 .pin:hover { transform: scale(1.08); }
 .pin.on { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--k-pink), 0 2px 6px rgba(0,0,0,.22); }
-.pin.lost { opacity: .45; }
 .peek { position: fixed; left: 0; top: 0; width: 184px; padding: 8px 12px; border-radius: 8px; background: var(--k-bg); box-shadow: var(--k-shadow);
   font-size: 12px; line-height: 16px; pointer-events: none; transition: opacity 140ms ease, transform 220ms var(--k-ease); }
 .peek[data-state="enter"] { opacity: 0; transform: translateY(4px); }
@@ -261,6 +260,7 @@ export const CSS = `
 .p-row .qa.pill { height: 24px; padding: 0 8px; margin-right: -8px; }
 .reps { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--k-blue); }
 .meta { margin-top: 4px; font-size: 12px; line-height: 16px; color: var(--k-t3); }
+.p-sub { padding: 12px 8px 4px; font-size: 12px; line-height: 16px; color: var(--k-t3); }
 .empty { padding: 24px 16px 28px; text-align: center; color: var(--k-t2); }
 
 /* A thread inside the panel: the way back, which one of how many, ↑ ↓; then the same thread as beside a pin. */
