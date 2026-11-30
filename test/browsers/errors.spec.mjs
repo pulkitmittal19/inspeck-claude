@@ -150,6 +150,8 @@ test('a setting changed while Inspeck can\'t be reached isn\'t lost: it goes to 
   await opened(p)
   await click(p, '[data-action="settings"]')
   await context.route('**/settings', r => r.abort())
+  /* Sizes is a picker: open its menu, then choose. */
+  await click(p, '.settings [data-action="pick"][data-key="sizes"]')
   await click(p, '.settings [data-key="sizes"][data-value="rem"]')
   await context.unroute('**/settings')
   await p.keyboard.press('Escape'); await p.waitForTimeout(300)

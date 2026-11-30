@@ -7,8 +7,10 @@
  *   background: #17171C;
  */
 import { splitList, unreadableCss } from './rules'
-import { isGeneratedId } from '../selector'
-import { visibleText } from '../dom'
+import { visibleText } from '../core/dom'
+import { labelOf } from '../core/label'
+/* Named here too, as it always was: the CSS card's callers and tests reach it through describe. */
+export { labelOf }
 import { logicalPart, ownWinner, parts, sideOf, winner, type Written } from './cascade'
 
 export type Kind = 'control' | 'text' | 'image' | 'box'
@@ -316,25 +318,6 @@ function displayLine(cs: CSSStyleDeclaration): Line | null {
 
 /* ---------------- labels ---------------- */
 
-/* Classes that don't name anything: utilities (Tailwind and friends, or anything
-   with : [ ] / !) and generated ones (css-1x9fq, sc-bdVaJa, _a3Fx9). */
-const UTILITY = /[:[\]/!.]|^(css|sc|jsx|svelte|emotion)-|^_|^[a-z]+-(?=[a-zA-Z0-9]*[0-9A-Z])[a-zA-Z0-9]{5,}$/
-const TAILWIND = /^-?(p[xytrbse]?|m[xytrbse]?|w|h|size|min-[wh]|max-[wh]|text|bg|from|via|to|border|rounded|gap|space|items|justify|self|place|font|leading|tracking|shadow|ring|opacity|z|top|left|right|bottom|start|end|inset|overflow|cursor|select|transition|duration|delay|ease|animate|outline|fill|stroke|col|row|order|basis|object|aspect|line-clamp|whitespace|break|decoration|list|align|content|origin|scale|rotate|translate|skew|pointer-events|resize|scroll|snap|touch|will|divide|grow|shrink|flex|grid|inline|truncate|relative|absolute|fixed|sticky|static|block|hidden|contents|isolate|underline|uppercase|lowercase|capitalize|italic|sr-only|antialiased|group|peer|visible|invisible|container|tabular-nums|transform|filter|blur|backdrop|mix-blend|appearance|accent|caret|placeholder|divide)(-|$)/
-
-export function labelOf(el: Element): string {
-  const tag = el.tagName.toLowerCase()
-  if (el.id && !isGeneratedId(el.id)) return `${tag}#${el.id}`
-  const cls = Array.from(el.classList).find(c => !UTILITY.test(c) && !TAILWIND.test(c) && c.length <= 28)
-  if (cls) return `${tag}.${cls}`
-  /* No class worth showing: a role and its words say more, e.g. menuitem “Copy link”. */
-  const role = el.getAttribute('role')
-  if (role) {
-    const words = visibleText(el, true)
-    return words ? `${role} “${words.length > 24 ? words.slice(0, 23) + '…' : words}”` : `${tag}[role=${role}]`
-  }
-  return tag
-}
-
 /** The component that rendered an element, in React, Vue, Svelte or Angular (dev builds keep names). */
 export function componentOf(el: Element): string | undefined {
   return reactComponentOf(el) ?? otherComponentOf(el)
@@ -415,20 +398,22 @@ export function describe(el: Element, words?: Text | null): Description {
     lines.push(...font(), color(), simple(el, cs, 'letter-spacing', { inherited: true, skip: v => v === 'normal' || v === '0px' }),
       simple(el, cs, 'text-transform', { inherited: true, skip: v => v === 'none' }))
   } else switch (kind) {
+    /* Each kind leads with what a designer checks first. A control: its fill and its text, then its box. */
     case 'control':
-      lines.push(boxLine(el, cs, 'padding'), radiusLine(el, cs), backgroundLine(el, cs), color(), ...font(false), ...borderLines(el, cs))
+      lines.push(backgroundLine(el, cs), color(), ...font(false), boxLine(el, cs, 'padding'), radiusLine(el, cs), ...borderLines(el, cs))
       break
     case 'text':
       /* Type first; then the box, for text that is also a pill or a chip. */
-      lines.push(...font(), color(), boxLine(el, cs, 'padding'), backgroundLine(el, cs), radiusLine(el, cs), ...borderLines(el, cs),
-        simple(el, cs, 'letter-spacing', { inherited: true, skip: v => v === 'normal' || v === '0px' }), boxLine(el, cs, 'margin'))
+      lines.push(...font(), color(), simple(el, cs, 'letter-spacing', { inherited: true, skip: v => v === 'normal' || v === '0px' }),
+        boxLine(el, cs, 'padding'), backgroundLine(el, cs), radiusLine(el, cs), ...borderLines(el, cs), boxLine(el, cs, 'margin'))
       break
     case 'image':
       lines.push(radiusLine(el, cs), simple(el, cs, 'object-fit', { skip: v => v === 'fill' }),
         el instanceof SVGElement ? simple(el, cs, 'color', { inherited: true }) : null, boxLine(el, cs, 'margin'))
       break
     default:
-      lines.push(displayLine(cs), gapLine(el, cs), boxLine(el, cs, 'padding'), backgroundLine(el, cs), radiusLine(el, cs), ...borderLines(el, cs))
+      /* A container: how it looks (fill, corners, edge), then its spacing, then how it lays out its children. */
+      lines.push(backgroundLine(el, cs), radiusLine(el, cs), ...borderLines(el, cs), boxLine(el, cs, 'padding'), gapLine(el, cs), displayLine(cs))
   }
 
   /* Merge two lines of one shorthand (`font: …` won for size and weight). */

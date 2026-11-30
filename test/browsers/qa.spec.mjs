@@ -385,7 +385,8 @@ test('Settings formats: sizes in rem and colours in oklch on the CSS card, kept 
   const pa = await context.newPage(); await pa.goto(A.url); await ready(pa)
   const at = async (page, sel) => page.evaluate(sel => { const e = document.querySelector('inspeck-root').shadowRoot.querySelector(sel); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } }, sel)
   await pa.evaluate(() => window.__INSPECK__.app.setOpen(true)); await pa.waitForTimeout(450)
-  for (const sel of ['[data-action="settings"]', '.settings [data-key="sizes"][data-value="rem"]', '.settings [data-key="colors"][data-value="oklch"]']) {
+  /* Sizes and Colors are pickers: open each menu, then choose. */
+  for (const sel of ['[data-action="settings"]', '.settings [data-action="pick"][data-key="sizes"]', '.settings [data-key="sizes"][data-value="rem"]', '.settings [data-action="pick"][data-key="colors"]', '.settings [data-key="colors"][data-value="oklch"]']) {
     const x = await at(pa, sel); await pa.mouse.click(x.x, x.y); await pa.waitForTimeout(400)
   }
   await pa.keyboard.press('Escape'); await pa.waitForTimeout(300)

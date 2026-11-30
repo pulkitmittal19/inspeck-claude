@@ -24,6 +24,7 @@ function inspeckIn(dir, version) {
   copyFileSync(join(ROOT, 'server/dist/inspeck.mjs'), join(dir, 'inspeck.mjs'))
   mkdirSync(join(dir, 'widget'))
   copyFileSync(join(ROOT, 'server/dist/widget/inspeck.js'), join(dir, 'widget/inspeck.js'))
+  copyFileSync(join(ROOT, 'server/dist/widget/inspeck-sites.js'), join(dir, 'widget/inspeck-sites.js'))
   if (version) {
     const ours = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version
     for (const f of ['inspeck.mjs', 'widget/inspeck.js']) writeFileSync(join(dir, f), readFileSync(join(dir, f), 'utf8').split(`"${ours}"`).join(`"${version}"`))

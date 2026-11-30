@@ -253,13 +253,24 @@ test('a hash route is a page of its own; a plain anchor is the same page', async
   for (const x of [a, b, c]) await page(s.port, 'DELETE', `/comments/${x.json.comment.id}`)
 })
 
-test('Claude sees six actions, by the names people see, and none that writes on the page', async () => {
+test('Claude sees six actions for notes and two for live-site comments, by the names people see; none writes a comment', async () => {
   const { tools } = await s.client.listTools()
   const byName = Object.fromEntries(tools.map(t => [t.name, t.title]))
   assert.deepEqual(byName, {
-    pending: 'Check comments', get: 'Open comment', watch: 'Wait for comments', bind: 'Link browser tab',
+    pending: 'Check notes', get: 'Open note', watch: 'Wait for notes', bind: 'Link browser tab',
     resolve: 'Mark done', dismiss: 'Decline',
+    comments: 'Read live-site comments', comment_site: 'Live comments: addresses',
   })
+  /* Notes and comments never share a word, so "check my comments" can't land on the notes tools. */
+  for (const t of tools.filter(t => ['pending', 'get', 'watch', 'resolve', 'dismiss'].includes(t.name))) {
+    assert.doesNotMatch(`${t.title} ${t.description}`, /comment/i, t.name)
+  }
+  /* Comments are read-only for Claude: reading them changes nothing, and the other only switches addresses. */
+  const read = tools.find(t => t.name === 'comments')
+  assert.equal(read.annotations.readOnlyHint, true)
+  assert.deepEqual(Object.keys(read.inputSchema.properties).sort(), ['page', 'resolved'])
+  const site = tools.find(t => t.name === 'comment_site')
+  assert.deepEqual(site.inputSchema.properties.action.enum, ['status', 'on', 'off'])
 })
 
 test('a local page can leave a fix, and the address decides the kind', async () => {
@@ -340,7 +351,7 @@ test('a malformed comment is refused with a reason', async () => {
   assert.match(r.json.error, /Inspeck format/)
 })
 
-test('Check comments hands over every new note in full, and that clears them from the page', async () => {
+test('Check notes hands over every new note in full, and that clears them from the page', async () => {
   const r = await s.client.callTool({ name: 'pending', arguments: {} })
   const out = allText(r)
   assert.match(out, /^2 new notes from .*localhost:5173\/v2\/conversations/m)
@@ -355,7 +366,7 @@ test('Check comments hands over every new note in full, and that clears them fro
   assert.match(again, /Read before, still open:[\s\S]*Row padding is tight.*· localhost:5173\/v2\/conversations · seen · id /, 'naming the app: each has its own Fix 1')
 })
 
-test('Open comment gives Claude the words and the picture', async () => {
+test('Open note gives Claude the words and the picture', async () => {
   const { json } = await page(s.port, 'GET', '/comments?page=' + encodeURIComponent(fix.page))
   const id = json.comments[0].id
   const r = await s.client.callTool({ name: 'get', arguments: { id } })
@@ -377,7 +388,7 @@ test('a reference is worded as a translation into your tokens', async () => {
   assert.match(r.content[0].text, /other\s+border-radius 6px\s+no token of yours matches/)
 })
 
-test('Wait for comments returns at once when one is already waiting', async () => {
+test('Wait for notes returns at once when one is already waiting', async () => {
   const posted = await page(s.port, 'POST', '/comments', { body: { ...fix, note: 'Timestamp baseline is off', screenshot: undefined } })
   assert.equal(posted.json.comment.n, 2, 'numbers carry on per page')
   const t0 = Date.now()
@@ -386,7 +397,7 @@ test('Wait for comments returns at once when one is already waiting', async () =
   assert.match(r.content[0].text, /^Fix 2 · .*\nTimestamp baseline is off/)
 })
 
-test('Wait for comments picks up one placed while it waits', async () => {
+test('Wait for notes picks up one placed while it waits', async () => {
   const waiting = s.client.callTool({ name: 'watch', arguments: { seconds: 10 } })
   await new Promise(r => setTimeout(r, 1200))
   await page(s.port, 'POST', '/comments', { body: { ...fix, note: 'Avatar is 2px off centre', screenshot: undefined } })

@@ -25,7 +25,7 @@ before(async () => {
   ;({ shortName } = await bundle('widget/src/css/highlight.ts'))
   ;({ lineIn } = await bundle('widget/src/defs.ts'))
   ;({ tidy } = await bundle('widget/src/sourcemap.ts'))
-  ;({ openPathOf } = await bundle('widget/src/transient.ts'))
+  ;({ openPathOf } = await bundle('widget/src/core/transient.ts'))
 })
 
 /* A stand-in element: attributes, a parent, and whatever else a framework hangs on it. */

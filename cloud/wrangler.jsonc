@@ -1,0 +1,18 @@
+// Inspeck's comment service. `npm run dev` runs it on this Mac (no account needed); `npm run deploy` puts it live.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "inspeck-cloud",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-11-20",
+  // live.js and anything else in public/ are plain files: served free, the Worker never wakes for them.
+  "assets": { "directory": "./public", "run_worker_first": ["/v1/*"] },
+  // One Durable Object per project: its comments, its addresses, its owner key, and everyone watching it live.
+  "durable_objects": { "bindings": [{ "name": "PROJECT", "class_name": "Project" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Project"] }],
+  // Needs inspeck.in's DNS on Cloudflare first. Until then, deploy with this removed to get a workers.dev address.
+  "routes": [{ "pattern": "api.inspeck.in", "custom_domain": true }],
+  "observability": { "enabled": true },
+  // Small to start fast; the source maps keep error logs pointing at the real lines.
+  "minify": true,
+  "upload_source_maps": true
+}

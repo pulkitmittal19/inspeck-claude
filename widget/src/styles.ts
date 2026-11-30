@@ -3,7 +3,7 @@
    `* {}` reset, a Tailwind preflight, a dark theme) can't reach in. */
 
 /** The card's one width, hovering or pinned. */
-const CARD_W = 340
+const CARD_W = 320
 
 export const CSS = /* css */ `
 :host {
@@ -214,7 +214,6 @@ button { appearance: none; background: none; border: 0; padding: 0; cursor: poin
 /* pinned: tools, the fold line, the note */
 .card .tools { display: flex; gap: 2px; margin-left: 4px; animation: ix-fade-in 200ms ease 60ms both; }
 @keyframes ix-fade-in { from { opacity: 0; transform: translateX(-3px); } to { opacity: 1; transform: none; } }
-.card .num { font: 700 10.5px/1 var(--ix-sans); color: var(--ix-dim); }
 .tool {
   width: 22px; height: 22px; border-radius: 6px; color: var(--ix-dim);
   display: flex; align-items: center; justify-content: center;
@@ -336,7 +335,6 @@ button { appearance: none; background: none; border: 0; padding: 0; cursor: poin
 .status svg { animation: ix-check 360ms var(--ix-spring) both; }
 @keyframes ix-check { from { transform: scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
 .status-wrap .status { margin-top: 8px; }
-.note-actions { display: flex; padding-top: 6px; }
 .link { display: flex; align-items: center; gap: 5px; padding: 4px 6px; border-radius: 6px; font: 500 11px/1 var(--ix-sans); color: var(--ix-dim); }
 .link:hover { color: var(--ix-text); background: var(--ix-bg-2); }
 @keyframes ix-pulse { 0%, 100% { transform: none } 30% { transform: translateX(-4px) } 60% { transform: translateX(3px) } }
@@ -458,8 +456,8 @@ button { appearance: none; background: none; border: 0; padding: 0; cursor: poin
 .tour-dots { display: flex; gap: 4px; }
 .tour-dot { width: 5px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.2); transition: width 200ms var(--ix-ease), background 200ms ease; }
 .tour-dot.on { width: 12px; background: var(--ix-accent); }
-.tour-link { font: 500 11px/1 var(--ix-sans); color: var(--ix-faint); padding: 2px 0; }
 .tour-link:hover { color: var(--ix-text); }
+.tour-link { font: 500 11px/1 var(--ix-sans); color: var(--ix-faint); padding: 2px 0; }
 .tour-body { animation: ix-fade-in 200ms ease both; }
 .tour-title { margin: 0 0 5px; font: 600 14px/1.2 var(--ix-sans); color: #fff; }
 .tour-line { margin: 0; font: 12.5px/1.55 var(--ix-sans); color: var(--ix-dim); }
@@ -484,22 +482,7 @@ button { appearance: none; background: none; border: 0; padding: 0; cursor: poin
 .settings[data-state="out"] { opacity: 0; transform: translateY(3px); transition-duration: 120ms; }
 /* The Frozen line sits where the panel opens: it steps aside while the panel is up. */
 .ix:has(.settings:not([hidden]):not([data-state="out"])) .bar-status { opacity: 0; }
-.set-title { margin: 0 0 16px; font: 600 12.5px/1 var(--ix-sans); color: #fff; }
-.set-row + .set-row { margin-top: 16px; }
-.set-label { display: block; margin-bottom: 8px; font: 500 11px/1 var(--ix-sans); color: var(--ix-dim); }
-.seg { display: flex; padding: 2px; gap: 2px; border-radius: 8px; background: rgba(255, 255, 255, 0.06); }
-.seg-opt {
-  flex: 1 1 auto; height: 24px; padding: 0 7px; border-radius: 6px; white-space: nowrap;
-  font: 500 11px/1 var(--ix-mono); color: var(--ix-dim);
-  transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
-}
-.seg-opt:first-child { font-family: var(--ix-sans); }
-.seg-opt:hover { color: var(--ix-text); }
-.seg-opt[aria-checked="true"] { background: rgba(255, 61, 138, 0.22); color: #fff; box-shadow: 0 0 0 1px rgba(255, 61, 138, 0.45) inset; }
-.seg-opt:active { transform: scale(0.96); }
 /* An on/off row: the label, and a switch at the end. */
-.set-toggle { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 16px; border-top: 1px solid var(--ix-line); }
-.set-toggle .set-label { margin: 0; color: var(--ix-text); }
 .switch {
   position: relative; flex: none; width: 30px; height: 18px; border-radius: 9px; background: rgba(255, 255, 255, 0.14);
   transition: background 160ms ease;
@@ -510,8 +493,6 @@ button { appearance: none; background: none; border: 0; padding: 0; cursor: poin
 }
 .switch[aria-checked="true"] { background: var(--ix-accent); }
 .switch[aria-checked="true"] .knob { transform: translateX(12px); }
-.set-toggle .set-label { display: inline-flex; align-items: center; gap: 5px; }
-.set-toggle { position: relative; }
 /* A newer Inspeck is out: how to get it, under its switch. */
 /* With Auto-send on: what to send in the Claude chat, opening under the switch. */
 .listen-wrap { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 260ms var(--ix-ease), opacity 200ms ease; }
@@ -534,16 +515,6 @@ button { appearance: none; background: none; border: 0; padding: 0; cursor: poin
 .listen-copy[data-copied] svg { animation: ix-check 320ms var(--ix-ease) both; }
 
 /* The explanation spans the row, above it, so it never runs off the panel's edge. */
-.info { display: inline-flex; color: var(--ix-faint); cursor: help; outline: none; }
-.info:hover, .info:focus-visible { color: var(--ix-text); }
-.info-tip {
-  position: absolute; left: -2px; right: -2px; bottom: calc(100% + 2px); padding: 8px 10px; border-radius: 8px;
-  display: flex; flex-direction: column; gap: 4px; background: #26262B; color: var(--ix-dim);
-  font: 500 11px/1.45 var(--ix-sans); white-space: normal; box-shadow: var(--ix-shadow);
-  opacity: 0; transform: translateY(3px); pointer-events: none; transition: opacity 120ms ease, transform 120ms ease;
-}
-.info-tip b { color: var(--ix-text); font-weight: 600; }
-.info:hover .info-tip, .info:focus-visible .info-tip { opacity: 1; transform: none; }
 
 /* Changing page in Settings: the old page drifts out and fades quickly while the new one drifts in a beat
    later and settles slowly, so the two cross rather than swap. Both share one grid cell while they cross;
@@ -562,15 +533,6 @@ button { appearance: none; background: none; border: 0; padding: 0; cursor: poin
 @keyframes ix-page-in-right { from { opacity: 0; transform: translateX(22px); } }
 @keyframes ix-page-in-left { from { opacity: 0; transform: translateX(-22px); } }
 /* The way there: a row under a hairline, the whole row the button */
-.set-nav {
-  display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; width: calc(100% + 12px);
-  margin: 14px -6px -8px; padding: 9px 6px; border-radius: 7px; position: relative;
-  font: 500 11px/1 var(--ix-sans); color: var(--ix-text); transition: background 140ms ease;
-}
-.set-nav::before { content: ""; position: absolute; left: 6px; right: 6px; top: -6px; border-top: 1px solid var(--ix-line); }
-.set-nav:hover { background: rgba(255, 255, 255, 0.05); }
-.set-nav-end { display: inline-flex; color: var(--ix-faint); transition: transform 180ms var(--ix-ease), color 140ms ease; }
-.set-nav:hover .set-nav-end { color: var(--ix-text); transform: translateX(2px); }
 /* and back: the page's title is the button, its chevron pointing home */
 .set-back { display: inline-flex; align-items: center; gap: 3px; margin: -3px 0 13px -5px; padding: 3px 7px 3px 3px; border-radius: 6px; font: 600 12.5px/1 var(--ix-sans); color: #fff; transition: background 140ms ease; }
 .set-back:hover { background: rgba(255, 255, 255, 0.05); }
@@ -611,6 +573,174 @@ button { appearance: none; background: none; border: 0; padding: 0; cursor: poin
 }
 .tip[data-show] { opacity: 1; transform: none; }
 .kbd { padding: 1px 5px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.24); font: 600 10px/1.3 var(--ix-sans); color: var(--ix-dim); }
+
+/* ================= Round 8 design =================
+   One surface (Agentation's: flat #1A1A1A, an 8% white ring, a soft shadow), three text sizes (13/20, 12/16,
+   11/16), icons at 12, 16 and 20, heights of 16, 20, 24, 28, 32 and 40, radii of 4, 6, 8, 16 and round.
+   Pink only for what is on or needs you. These rules come after the older ones on purpose and win over them. */
+:host {
+  --ix-bg: #1A1A1A;
+  --ix-text: rgba(255, 255, 255, 0.92);
+  --ix-dim: rgba(255, 255, 255, 0.62);
+  --ix-faint: rgba(255, 255, 255, 0.42);
+  --ix-line: rgba(255, 255, 255, 0.08);
+  --ix-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 4px 24px rgba(0, 0, 0, 0.3);
+  --ix-c-prop: rgba(255, 255, 255, 0.42);
+  --ix-c-kw: #F5C77E;
+  --ix-c-hex: #F5C77E;
+  --ix-c-punct: rgba(255, 255, 255, 0.42);
+  --ix-ok: #8FD9A8;
+  --ix-bad: #F87171;
+}
+.ix { font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+
+/* toolbar */
+.bar { background: var(--ix-bg); box-shadow: var(--ix-shadow); }
+.bar .logo { color: var(--ix-text); }
+.bar .btn { color: var(--ix-dim); }
+.bar .btn:hover { background: rgba(255, 255, 255, 0.08); color: var(--ix-text); }
+.bar .btn:active { transform: scale(0.92); }
+.bar .btn[aria-pressed="true"] { background: rgba(255, 255, 255, 0.12); color: #FF7AB0; }
+.bar .btn[data-armed] { background: rgba(255, 61, 138, 0.2); color: #FF7AB0; }
+.bar .btn[data-action="close"] { margin-left: 9px; }
+.bar .btn[data-action="close"]::before { content: ''; position: absolute; left: -5px; top: 8px; width: 1px; height: 16px; background: rgba(255, 255, 255, 0.12); }
+.tip { padding: 0 8px; height: 24px; border-radius: 8px; font: 400 12px/16px var(--ix-sans); gap: 8px; }
+.tip:has(.kbd) { padding-right: 4px; }
+.kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; border: 0; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); font: 400 11px/16px var(--ix-sans); color: var(--ix-dim); }
+.bar-status { padding: 0 8px; height: 24px; display: flex; align-items: center; border-radius: 999px; font: 400 12px/16px var(--ix-sans); box-shadow: var(--ix-shadow); }
+.bar-status .cap { min-width: 16px; height: 16px; font-size: 11px; border-radius: 4px; background: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); color: var(--ix-dim); }
+
+/* the CSS card */
+/* Above the element's outline, so a tip on the card's top line never has the outline drawn through it. */
+.card { z-index: 4; padding: 12px; border-radius: 16px; background: var(--ix-bg); box-shadow: var(--ix-shadow); }
+.card[data-pinned] { box-shadow: var(--ix-shadow); }
+.card-head { gap: 8px; height: 28px; padding: 0; margin: 0; border: 0; }
+.card-head .label { font: 400 12px/16px var(--ix-sans); color: var(--ix-dim); }
+.card-head .label[data-dim] { color: var(--ix-faint); }
+.card-head .size { display: inline-flex; align-items: center; gap: 6px; padding-left: 8px; font: 400 11px/16px var(--ix-sans); color: var(--ix-dim); }
+.card-head .size svg { color: var(--ix-faint); }
+.card-head .pin-n { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; border-radius: 999px; background: var(--ix-accent); color: #fff; font: 600 11px/1 var(--ix-sans); }
+/* The number trimmed to its capital height, so it sits in the exact centre (a line box leaves it a pixel low). */
+.ini { display: block; text-box: trim-both cap alphabetic; }
+@supports not (text-box: trim-both cap alphabetic) { .ini { translate: 0 -1px; } }
+.card .tools { margin-left: 8px; gap: 4px; }
+.tool { width: 28px; height: 28px; border-radius: 999px; color: var(--ix-faint); }
+.tool:hover { background: rgba(255, 255, 255, 0.08); color: var(--ix-text); }
+/* The chevron is on every card now, hovering or written in: it no longer slides in, which made it jump when a
+   click turned the hover card into a note. Only its turn (folding the CSS) moves. */
+.chev { margin-right: 0; color: var(--ix-faint); animation: none; }
+.card[data-pinned] .card-head:hover .chev, .card[data-pinned] .card-head:hover .label { color: var(--ix-text); }
+.css { margin-top: 4px; font: 400 13px/20px var(--ix-sans); color: #F5C77E; }
+.decl { align-items: center; min-height: 28px; }
+.decl > .c-prop { width: 96px; font: 400 12px/16px var(--ix-sans); color: var(--ix-c-prop); }
+.decl > .c-punct { display: none; }
+/* Plain inline text (a flex box would drop the spaces between its parts: 1px solid, flex · column).
+   When a row is too long, what it comes to gives way first; the value as written keeps its room. */
+.decl > .val { color: #F5C77E; flex: 0 0 auto; max-width: calc(100% - 96px); }
+.decl > .res { flex: 0 1 auto; min-width: 0; max-width: none; }
+.val .tok, .val .pv { vertical-align: middle; }
+.val .sw { vertical-align: -1px; }
+.decl > .val .c-fn, .decl > .val .c-punct { color: var(--ix-faint); }
+.decl > .more { margin-left: 6px; }
+.decl.empty { font: 400 12px/16px var(--ix-sans); color: var(--ix-faint); }
+.res { margin-left: 6px; color: var(--ix-faint); }
+.res:has(> .sw:first-child) { margin-left: 6px; }
+/* The system font sits a little low in its line: an 18px line with 2px under it centres the name in the box. */
+.tok { display: inline-flex; align-items: center; height: 20px; padding: 0 6px 2px; border-radius: 8px; color: #7DD3FC; background: rgba(125, 211, 252, 0.08); box-shadow: inset 0 0 0 1px rgba(125, 211, 252, 0.4); line-height: 18px; }
+.sw { width: 12px; height: 12px; border-radius: 4px; margin: 0 6px 0 0; vertical-align: -2px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28); }
+.pv { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.pv svg { color: var(--ix-faint); flex: none; }
+.pv + .pv { margin-left: 12px; }
+
+/* the note box and its footer */
+.note-wrap .note { margin-top: 12px; }
+.note { display: block; padding: 8px 12px; border-radius: 8px; background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); }
+.note:focus-within { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.32); }
+.note-field { min-width: 0; }
+.note-input { margin-top: 0; min-width: 0; font: 400 13px/20px var(--ix-sans); caret-color: var(--ix-accent); }
+.note-input::placeholder { color: var(--ix-faint); }
+.voice-text { inset: 0; font: 400 13px/20px var(--ix-sans); }
+.voice-text .caret { width: 1px; height: 16px; background: var(--ix-accent); }
+.note-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 28px; margin-top: 8px; }
+.note-foot .end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.listening { display: none; align-items: center; gap: 8px; padding-left: 4px; font: 400 12px/16px var(--ix-sans); color: var(--ix-dim); }
+.listening i { width: 6px; height: 6px; border-radius: 999px; background: var(--ix-accent); box-shadow: 0 0 0 4px rgba(255, 61, 138, 0.2); }
+.card[data-listening] .listening { display: inline-flex; }
+.card[data-listening] .note-foot .link { display: none; }
+.send { align-self: center; width: 28px; height: 28px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.3); }
+.send[data-ready] { background: var(--ix-accent); color: #fff; }
+.card[data-voice] .send[data-ready] { background: var(--ix-accent); color: #fff; }
+.mic { align-self: center; width: 28px; height: 28px; border-radius: 999px; background: transparent; color: var(--ix-faint); }
+.mic:hover { background: rgba(255, 255, 255, 0.08); color: var(--ix-text); }
+.mic[data-state="on"] { background: rgba(255, 255, 255, 0.12); color: var(--ix-text); }
+.mic::after { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4); }
+.card[data-voice] .voice-text { display: block; }
+.card[data-voice] .note-input { color: transparent; caret-color: transparent; }
+.card-tip { display: flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 8px; background: var(--ix-bg); font: 400 12px/16px var(--ix-sans); box-shadow: var(--ix-shadow); }
+.card-tip[data-code] { display: block; height: auto; }
+.card-tip[data-code] { font: 400 12px/16px var(--ix-mono); padding: 8px 12px; }
+.status { display: flex; align-items: flex-start; gap: 8px; padding: 0; border-radius: 0; background: none; font: 400 12px/16px var(--ix-sans); color: var(--ix-dim); }
+.status[data-kind="error"] { color: var(--ix-dim); }
+.status[data-kind="error"]::before { content: ''; flex: none; width: 6px; height: 6px; margin-top: 5px; border-radius: 999px; background: var(--ix-accent); }
+.status[data-kind="ok"] { align-items: center; gap: 6px; color: var(--ix-ok); }
+.status-wrap .status { margin-top: 8px; }
+.link { height: 28px; gap: 6px; padding: 0 10px 0 8px; margin-left: 0; border-radius: 999px; font: 400 12px/16px var(--ix-sans); color: var(--ix-dim); }
+.link svg { color: var(--ix-faint); }
+.link:hover { background: rgba(255, 255, 255, 0.08); color: var(--ix-text); }
+
+/* pins and their preview */
+.marker { width: 20px; height: 20px; border-radius: 999px; background: var(--ix-accent); color: #fff; font: 600 11px/1 var(--ix-sans); box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(0, 0, 0, 0.22); transform-origin: center; }
+.marker:hover { box-shadow: 0 0 0 2px #fff, 0 0 0 6px rgba(255, 61, 138, 0.25); }
+.preview { padding: 8px 12px; border-radius: 8px; max-width: 240px; background: var(--ix-bg); box-shadow: var(--ix-shadow); }
+.preview-head { font: 400 11px/16px var(--ix-sans); color: var(--ix-faint); }
+.preview-text { font: 400 12px/16px var(--ix-sans); color: var(--ix-text); }
+.preview-lost { font: 400 12px/16px var(--ix-sans); color: var(--ix-dim); }
+
+/* settings: the two features first, then a line, then the quiet rows */
+.settings { width: 264px; padding: 10px 8px; border-radius: 16px; background: var(--ix-bg); box-shadow: var(--ix-shadow); }
+.set-row2 { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; height: 48px; padding: 0 8px; border-radius: 8px; text-align: left; }
+.set-row2 .tx { display: flex; flex-direction: column; min-width: 0; }
+.set-row2 .t { font: 400 13px/20px var(--ix-sans); color: var(--ix-text); }
+.set-row2 .s { font: 400 12px/16px var(--ix-sans); color: var(--ix-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.set-row1 { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 32px; padding: 0 8px; border-radius: 8px; font: 400 13px/20px var(--ix-sans); color: var(--ix-text); text-align: left; }
+button.set-row1:hover, button.set-row2:hover { background: rgba(255, 255, 255, 0.05); }
+.set-end { display: inline-flex; align-items: center; gap: 4px; color: var(--ix-faint); }
+.set-line { height: 1px; margin: 6px 0; background: var(--ix-line); }
+/* A picker's menu may reach past the panel's edge: while one is open the panel doesn't clip. */
+.settings[data-menu] { overflow: visible; }
+.preview-head span { font-family: var(--ix-sans); }
+.set-row2.set-toggle { border-top: 0; padding: 0 8px; }
+.set-row1.set-nav, .set-row2.set-nav { margin: 0; width: 100%; font: inherit; }
+.set-row1.set-nav { font: 400 13px/20px var(--ix-sans); }
+.listen-wrap .listen { padding-top: 0; }
+.pick { display: inline-flex; align-items: center; gap: 2px; height: 24px; margin-right: -4px; padding: 0 4px 0 8px; border-radius: 6px; font: 400 13px/20px var(--ix-sans); color: var(--ix-dim); }
+.pick svg { color: var(--ix-faint); }
+.pick:hover, .pick[aria-expanded="true"] { background: rgba(255, 255, 255, 0.08); }
+.set-menu { position: absolute; right: 4px; top: calc(100% - 2px); z-index: 2; width: 112px; padding: 4px; border-radius: 8px; background: var(--ix-bg); box-shadow: var(--ix-shadow); }
+.set-menu .seg-opt { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 28px; padding: 0 8px; border-radius: 4px; background: none; box-shadow: none; font: 400 13px/20px var(--ix-sans); color: var(--ix-dim); text-align: left; }
+.set-menu .seg-opt:hover { background: rgba(255, 255, 255, 0.05); color: var(--ix-text); }
+.set-menu .seg-opt[aria-checked="true"] { background: rgba(255, 255, 255, 0.08); color: var(--ix-text); box-shadow: none; }
+.set-menu .seg-opt svg { display: none; }
+.set-menu .seg-opt[aria-checked="true"] svg { display: block; }
+.switch { width: 24px; height: 16px; border-radius: 999px; background: rgba(255, 255, 255, 0.16); }
+.switch .knob { width: 12px; height: 12px; }
+.switch[aria-checked="true"] .knob { transform: translateX(8px); }
+.listen-line { margin: 0; padding: 0 8px 8px; font: 400 12px/16px var(--ix-sans); color: var(--ix-dim); }
+.listen-ok { color: var(--ix-ok); }
+.listen-msg { margin: 0 8px 8px; padding: 8px 8px 8px 12px; border-radius: 8px; background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); font: 400 13px/20px var(--ix-sans); color: var(--ix-text); }
+.listen-copy { width: 24px; height: 24px; border-radius: 999px; color: var(--ix-faint); }
+.listen-copy[data-copied] { color: var(--ix-ok); }
+.set-back { margin: 0 0 2px; padding: 0 8px; height: 32px; width: 100%; gap: 6px; border-radius: 8px; font: 600 13px/20px var(--ix-sans); color: var(--ix-text); }
+.set-back-icon { color: var(--ix-faint); }
+.sc-list { padding: 0; }
+.sc-row { height: 32px; padding: 0 8px; gap: 12px; }
+.sc-label { font: 400 13px/20px var(--ix-sans); color: var(--ix-text); }
+.sc-hold, .sc-pointer { font: 400 13px/20px var(--ix-sans); color: var(--ix-dim); margin-right: 4px; }
+.sc-keys { gap: 4px; }
+.sc-or { margin: 0 2px; font: 400 12px/16px var(--ix-sans); color: var(--ix-faint); }
+.cap { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 4px; background: rgba(255, 255, 255, 0.08); box-shadow: none; font: 400 11px/16px var(--ix-sans); color: var(--ix-text); }
+.cap.letter { font: 400 11px/16px var(--ix-sans); }
+.cap[data-down] { background: rgba(255, 61, 138, 0.2); box-shadow: inset 0 0 0 1px rgba(255, 61, 138, 0.65); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-delay: 0ms !important; }

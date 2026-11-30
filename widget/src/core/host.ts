@@ -13,7 +13,6 @@
  *  - If a framework re-render removes the host, it is put back.
  */
 import { sheet } from './dom'
-import { CSS } from './styles'
 
 export interface Host {
   el: HTMLElement
@@ -24,11 +23,13 @@ export interface Host {
   destroy(): void
 }
 
-export function createHost(): Host {
-  const el = document.createElement('inspeck-root')
+/** `tag`: the element's name, each widget its own (`inspeck-root`, `inspeck-live`), so two never mistake each
+    other's; `css`: its stylesheet. */
+export function createHost(tag: string, css: string): Host {
+  const el = document.createElement(tag)
   el.setAttribute('data-inspeck', '')
   const root = el.attachShadow({ mode: 'open' })
-  root.adoptedStyleSheets = [sheet(CSS)]
+  root.adoptedStyleSheets = [sheet(css)]
   const ui = document.createElement('div')
   ui.className = 'ix'
   root.appendChild(ui)

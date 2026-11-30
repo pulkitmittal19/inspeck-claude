@@ -38,6 +38,8 @@ export { newer }
 import { isThisMachine, NewComment, NOTE_MAX, originKey, pageKey, type Comment, type SourceAt } from './format.js'
 import { findLines, resolveSource } from './sourcemap.js'
 import { listenStream, stopListening, voiceAvailable, warmVoice } from './voice.js'
+import { CloudError, linked, rootOf, switchOff } from './cloud.js'
+import * as requests from './requests.js'
 
 /** Settings the widget may keep, and the values each may take. */
 const SETTINGS: Record<string, string[]> = {
@@ -206,6 +208,10 @@ async function route(req: IncomingMessage, res: ServerResponse, version: string,
   if (req.method === 'GET' && url.pathname === '/inspeck.js') {
     return sendFile(req, res, WIDGET, 'text/javascript; charset=utf-8')
   }
+  /* Settings › Comments on your live site: loaded by the widget the first time that page opens. */
+  if (req.method === 'GET' && url.pathname === '/inspeck-sites.js') {
+    return sendFile(req, res, join(dirname(WIDGET), 'inspeck-sites.js'), 'text/javascript; charset=utf-8')
+  }
 
   if (DEV && req.method === 'GET' && parts[0] === '__dev') {
     return devFile(req, res, parts.slice(1).join('/'))
@@ -247,6 +253,34 @@ async function route(req: IncomingMessage, res: ServerResponse, version: string,
     if (!ownSite(origin, page)) return send(res, 403, { error: 'A page can only ask about its own site' })
     const to = routeNote(page, url.searchParams.get('tab') ?? undefined)
     return send(res, 200, { listening: !!to.pid && listening(to.pid) })
+  }
+  /* Settings › Comments on your live site: which addresses show comments (as this machine set them: nothing is
+     fetched), switching one off at once, and asking the chat to set one up (turning on happens only there). */
+  if (url.pathname.startsWith('/live/')) {
+    const q = req.method === 'GET' ? Object.fromEntries(url.searchParams) : (await body(req)) as Record<string, unknown>
+    const page = String(q?.page ?? '')
+    if (!ownSite(origin, page)) return send(res, 403, { error: 'A page can only ask about its own site' })
+    const to = routeNote(page, typeof q?.tab === 'string' ? q.tab : undefined)
+    const root = rootOf(projectOf(page) ?? to.cwd ?? process.cwd())
+    const heard = !!to.pid && listening(to.pid)
+    if (url.pathname === '/live/sites' && req.method === 'GET') {
+      const l = linked(root)
+      return send(res, 200, { set: !!l, sites: Object.keys(l?.sites ?? {}).filter(o => l!.sites[o]), listening: heard })
+    }
+    if (url.pathname === '/live/off' && req.method === 'POST') {
+      try {
+        const l = await switchOff(root, String(q?.origin ?? ''))
+        return send(res, 200, { sites: Object.keys(l.sites).filter(o => l.sites[o]) })
+      } catch (err) {
+        if (err instanceof CloudError) return send(res, 502, { error: err.message })
+        throw err
+      }
+    }
+    if (url.pathname === '/live/ask' && req.method === 'POST') {
+      requests.ask(page, to.cwd ? to : { ...to, cwd: root })
+      return send(res, 200, { listening: heard })
+    }
+    return send(res, 404, { error: 'Not found' })
   }
   if (url.pathname === '/voice' && req.method === 'GET') return send(res, 200, voiceAvailable())
   if (url.pathname === '/voice/listen' && req.method === 'POST') return listenStream(req, res)

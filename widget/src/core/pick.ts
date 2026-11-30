@@ -13,16 +13,16 @@
  */
 
 import { parentAcross } from './dom'
-import { framedByInspeck } from './frames'
 
 /** The topmost page element at a point, looking through Inspeck's own layer, and through layers nobody
-    can see (see invisibleLayer): the pointer means what shows there. */
-export function elementAt(x: number, y: number, host: Element): Element | null {
+    can see (see invisibleLayer): the pointer means what shows there. `framed` says whether a frame runs its own
+    copy of this widget (it answers for what's inside it): each widget knows its own copies. */
+export function elementAt(x: number, y: number, host: Element, framed: (el: Element) => boolean): Element | null {
   for (const el of document.elementsFromPoint(x, y)) {
     if (el === host || host.contains(el)) continue
     if (el === document.documentElement || el === document.body) return null
     /* A frame with its own Inspeck answers for what's in it (see frames.ts). */
-    if (framedByInspeck(el)) return null
+    if (framed(el)) return null
     /* A web component answers for what's inside it: whether something shows here is the inside's to say
        (a component fixed over the page, like a chat button, paints nothing itself, only its inside does). */
     const inner = into(el, x, y)

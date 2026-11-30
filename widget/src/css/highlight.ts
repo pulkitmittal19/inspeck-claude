@@ -2,7 +2,7 @@
    chip with its name (`var(--text-sm)` → [text-sm]) so a linked value stands
    apart from a typed-in one at a glance; numbers are amber, keywords violet,
    colours (hex, rgb, hsl, oklch…) get a swatch. Copying still gives the CSS exactly as written. */
-import { h } from '../dom'
+import { h } from '../core/dom'
 
 const PATTERN = /(var\()(--[\w-]+)(\s*,\s*[^)]*)?(\))|(≈?#[0-9A-Fa-f]{3,8}\b|≈?(?:rgba?|hsla?|oklch|oklab|color)\([^()]*\))|(-?\d*\.?\d+)(px|r?em|%|ms|s|deg|vh|vw|fr)?|([a-zA-Z-]+)(?=\()|([a-zA-Z-]+)|([^\w#-]+|-)/g
 
@@ -44,12 +44,12 @@ export function swatch(color: string): HTMLSpanElement {
   return s
 }
 
-export function highlight(value: string): DocumentFragment {
+export function highlight(value: string, tokenMax = TOKEN_MAX): DocumentFragment {
   const f = document.createDocumentFragment()
   const span = (cls: string, text: string) => f.appendChild(h('span', { class: cls }, text))
   for (const m of value.matchAll(PATTERN)) {
     if (m[1]) {
-      f.appendChild(h('span', { class: 'tok' }, shortName(m[2].slice(2))))
+      f.appendChild(h('span', { class: 'tok' }, shortName(m[2].slice(2), tokenMax)))
     } else if (m[5]) {
       /* ≈: written in a format that can't hold this colour exactly (see color.ts). */
       const approx = m[5].startsWith('≈')

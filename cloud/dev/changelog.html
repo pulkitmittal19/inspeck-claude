@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Northstar · Changelog (live widget test page)</title>
+<!-- A stand-in for a deployed site, to try the live comments widget by hand. data-dev lets it run on this machine; data-store="memory" keeps comments in this browser. -->
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 Inter, system-ui, -apple-system, sans-serif; color: #111827; background: #fff; }
+  a { color: inherit; text-decoration: none; }
+  nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 32px; border-bottom: 1px solid #e5e7eb; }
+  .logo { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; }
+  .links { display: flex; gap: 22px; font-size: 13.5px; color: #6b7280; }
+  .links a.on { color: #111827; font-weight: 500; }
+  .icon-btn { width: 32px; height: 32px; border: 1px solid #e5e7eb; border-radius: 8px; background: #fff; display: grid; place-items: center; cursor: pointer; position: relative; }
+  .icon-btn svg { pointer-events: none; }
+  .tooltip { position: absolute; top: 40px; right: 0; background: #111827; color: #fff; font-size: 12px; padding: 4px 8px; border-radius: 6px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .15s; }
+  .icon-btn:hover .tooltip { opacity: 1; }
+  header { text-align: center; padding: 56px 24px 28px; }
+  h1 { font-size: 40px; line-height: 1.12; letter-spacing: -0.025em; margin: 0 auto 12px; max-width: 18ch; }
+  header p { margin: 0 auto; color: #6b7280; font-size: 15px; max-width: 46ch; }
+  .plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; max-width: 920px; margin: 28px auto 0; padding: 0 24px; }
+  .plan { border: 1px solid #e5e7eb; border-radius: 14px; padding: 22px; display: grid; gap: 14px; align-content: start; position: relative; }
+  .plan.pro { border-color: #111827; box-shadow: 0 8px 24px rgba(17,24,39,0.08); }
+  .plan h3 { margin: 0; font-size: 15px; display: flex; gap: 8px; align-items: center; }
+  .badge { font-size: 11px; font-weight: 500; background: #111827; color: #fff; border-radius: 999px; padding: 2px 8px; }
+  .price { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; }
+  .price small { font-size: 13px; font-weight: 400; color: #6b7280; }
+  .plan ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; font-size: 13px; color: #374151; }
+  .btn { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13.5px; font-weight: 500; border-radius: 9px; padding: 10px 12px; border: 1px solid #e5e7eb; }
+  .btn.primary { background: #111827; color: #fff; border-color: #111827; }
+  /* A "stretched link": its ::after covers the whole card, as many card designs do. */
+  .stretched::after { content: ""; position: absolute; inset: 0; }
+  .faq { max-width: 720px; margin: 56px auto 80px; padding: 0 24px; }
+  .q { border-top: 1px solid #e5e7eb; padding: 14px 0; display: grid; gap: 4px; }
+  .q span { color: #6b7280; }
+  .menu-wrap { position: relative; }
+  [role=menu] { position: absolute; right: 0; top: 40px; background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 4px; min-width: 160px; box-shadow: 0 8px 24px rgba(0,0,0,.08); }
+  [role=menuitem] { display: block; padding: 6px 10px; border-radius: 6px; }
+  [role=menuitem]:hover { background: #f3f4f6; }
+</style>
+</head>
+<body>
+<nav>
+  <a class="logo" href="#"><svg width="18" height="18" viewBox="0 0 24 24"><path d="M12 2l2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6z" fill="#111827"/></svg>Northstar</a>
+  <div class="links"><a href="#">Product</a><a href="northstar.html">Pricing</a><a class="on" href="changelog.html">Changelog</a></div>
+  <span></span>
+</nav>
+<header>
+  <h1 id="log-title">Changelog</h1>
+  <p>What's new in Northstar, every two weeks.</p>
+</header>
+<section class="faq">
+  <div class="q" id="log-1"><b>Roadmap sharing, rebuilt</b><span>Share any roadmap with a link. People without an account can view it.</span></div>
+  <div class="q" id="log-2"><b>Linear sync</b><span>Issues move to Done in Northstar when they close in Linear.</span></div>
+</section>
+<script src="../public/live.js" data-project="dev" data-store="memory" data-dev async></script>
+</body>
+</html>

@@ -12,11 +12,13 @@
  * A note disappears once Claude has dealt with it (resolved or declined).
  */
 import { isHashRoute, pageHref } from './env'
+import { shortLabel } from './card'
 import { api, type Note } from './api'
-import { enter, leave } from './anim'
-import { clear, h, queryDeep, visibleText } from './dom'
-import { unionOf, type Box } from './marquee'
-import { actionOf } from './router'
+import { enter, leave } from './core/anim'
+import { clear, h, queryDeep } from './core/dom'
+import { anchorOf, byWords, concealed, same } from './core/refind'
+import { unionOf, type Box } from './core/marquee'
+import { actionOf } from './core/router'
 import { cancelFrame, nextFrame } from './native'
 
 const POLL_MS = 4000
@@ -25,33 +27,6 @@ const POLL_AWAY_MS = 30_000
 /** How far a marker steps aside from another on the same spot: its width and a hair. */
 const MARKER_STEP = 24
 
-/**
- * Still taking up space, but not showing: `visibility: hidden` or `opacity: 0`
- * on it or just above it. Usually a control that appears when you hover its
- * row (a Manage button, a row's ⋯ menu).
- */
-export function concealed(el: Element): boolean {
-  let n: Element | null = el
-  for (let i = 0; n && i < 4; i++, n = n.parentElement) {
-    const cs = getComputedStyle(n)
-    if (cs.opacity === '0' || (i === 0 && cs.visibility === 'hidden')) return true
-  }
-  return false
-}
-
-/** Where a marker sits: the element's top-right corner, or for a line of text
-    in a wide block (a heading across the page), the end of the text itself. */
-export function anchorOf(el: Element): { x: number; y: number; visible: boolean } {
-  const r = el.getBoundingClientRect()
-  const visible = (r.width > 0 || r.height > 0) && !concealed(el)
-  if (el.childElementCount <= 2 && (el.textContent ?? '').trim()) {
-    const range = document.createRange()
-    range.selectNodeContents(el)
-    const ink = range.getBoundingClientRect()
-    if (ink.width > 0 && ink.width < r.width - 24) return { x: ink.right + 4, y: Math.max(r.top, ink.top - 2), visible }
-  }
-  return { x: r.right, y: r.top, visible }
-}
 /* A marker stays until Claude has read its note; then it leaves the page.
    (The note itself stays with Claude until it's resolved.) */
 const open = (n: Note) => n.status === 'new'
@@ -95,20 +70,6 @@ export function createNotes(ui: HTMLElement, onOpen: (note: Note, el: Element | 
 
   /* ---------- finding the element again ---------- */
 
-  /** Whether an element is still the one a note is on: its tag, and its words starting the same, as whole words:
-      "Pro plan" is still "Pro plan (most popular)" after an edit, but a row "Order #30" is never "Order #3". */
-  function same(n: Note, el: Element): boolean {
-    if (n.element.tag && el.tagName.toLowerCase() !== n.element.tag) return false
-    if (!n.element.text) return true
-    const now = visibleText(el)
-    const start = n.element.text.slice(0, 20)
-    if (!now.startsWith(start)) return false
-    /* Cut short here, not by the element: the words carried on. */
-    if (n.element.text.length > start.length) return true
-    const next = now.charAt(start.length)
-    return !next || /[\s\p{P}]/u.test(next)
-  }
-
   /* What each found element's words were when last checked: a list that reuses its rows as you scroll keeps the
      element on the page but writes another row into it, and a marker must not ride along. */
   const seen = new Map<string, string | null>()
@@ -118,33 +79,24 @@ export function createNotes(ui: HTMLElement, onOpen: (note: Note, el: Element | 
     const cached = els.get(n.id)?.deref()
     if (cached?.isConnected) {
       const words = cached.textContent
-      if (words === seen.get(n.id) || same(n, cached)) { seen.set(n.id, words); return cached }
+      if (words === seen.get(n.id) || same(n.element, cached)) { seen.set(n.id, words); return cached }
     }
     els.delete(n.id)
     let el = queryDeep(n.element.selector)
-    if (el && !same(n, el)) el = null
-    el ??= byWords(n)
+    if (el && !same(n.element, el)) el = null
+    el ??= byWordsThrottled(n)
     if (el) { els.set(n.id, new WeakRef(el)); seen.set(n.id, el.textContent) }
     return el
   }
 
   /** When the address finds something else (that list again, drawing its rows anew in another order): the one
-      element with the same tag and words, if there's exactly one. A row starting with a cell's words holds that
-      cell: the innermost is the one the words are. Looked for a few times a second at most. */
-  function byWords(n: Note): Element | null {
-    if (!n.element.text || !n.element.tag) return null
+      element with the same tag and words, if there's exactly one (see byWords). Looked for a few times a second
+      at most. */
+  function byWordsThrottled(n: Note): Element | null {
     const now = performance.now()
     if (now - (searched.get(n.id) ?? 0) < 300) return null
     searched.set(n.id, now)
-    const hits: Element[] = []
-    for (const e of Array.from(document.getElementsByTagName(n.element.tag))) {
-      const t = e.textContent
-      /* A container around half the page isn't a thing someone noted by its words. */
-      if (!t || t.length > 1000 || !same(n, e)) continue
-      hits.push(e)
-    }
-    const innermost = hits.filter(e => !hits.some(o => o !== e && e.contains(o)))
-    return innermost.length === 1 ? innermost[0] : null
+    return byWords(n.element)
   }
 
   /** A note on a dragged area: the elements still on the page. */
@@ -152,7 +104,11 @@ export function createNotes(ui: HTMLElement, onOpen: (note: Note, el: Element | 
   function membersOf(n: Note): Element[] {
     const cached = groups.get(n.id)
     if (cached?.length && cached.every(e => e.isConnected)) return cached
-    const found = (n.group ?? []).map(m => queryDeep(m.selector))
+    /* Each member must still be what it was (its tag and words, or its cue); else the one that is, looked for a
+       few times a second at most. */
+    const now = performance.now(), look = now - (searched.get('g' + n.id) ?? 0) >= 300
+    if (look) searched.set('g' + n.id, now)
+    const found = (n.group ?? []).map(m => { const e = queryDeep(m.selector); return e && same(m, e) ? e : look ? byWords(m) : null })
       .filter((e): e is Element => !!e)
     groups.set(n.id, found)
     return found
@@ -184,11 +140,11 @@ export function createNotes(ui: HTMLElement, onOpen: (note: Note, el: Element | 
          deleted, words that were edited. */
       const had = markers.get(n.id)
       if (had) {
-        if (had.textContent !== String(n.n)) had.textContent = String(n.n)
+        if (had.textContent !== String(n.n)) had.replaceChildren(h('span', { class: 'ini' }, String(n.n)))
         had.setAttribute('aria-label', `Note ${n.n}: ${n.note}`)
         continue
       }
-      const m = h('button', { type: 'button', class: 'marker', 'data-action': 'marker', 'data-id': n.id, 'aria-label': `Note ${n.n}: ${n.note}` }, String(n.n))
+      const m = h('button', { type: 'button', class: 'marker', 'data-action': 'marker', 'data-id': n.id, 'aria-label': `Note ${n.n}: ${n.note}` }, h('span', { class: 'ini' }, String(n.n)))
       if (born.delete(n.id)) {
         m.setAttribute('data-born', '')
         setTimeout(() => m.removeAttribute('data-born'), 500)
@@ -262,7 +218,8 @@ export function createNotes(ui: HTMLElement, onOpen: (note: Note, el: Element | 
     if (!n) return
     clear(preview)
     preview.append(
-      h('div', { class: 'preview-head' }, `#${n.n}`, h('span', {}, ` · ${n.element.name ?? n.element.selector}`)),
+      /* The same short name the card shows: .btn, #signup, or a dimmer stand-in. */
+      h('div', { class: 'preview-head' }, `#${n.n}`, h('span', {}, ` · ${shortLabel(n.element.name ?? n.element.selector).name}`)),
       h('div', { class: 'preview-text' }, n.note),
       ...(n.element.within ? [h('div', { class: 'preview-lost' }, `in ${n.element.within}`)] : []),
       ...(() => {

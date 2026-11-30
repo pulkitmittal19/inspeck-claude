@@ -8,3 +8,6 @@ widget/dev/tables/overlays-bundle.js
 widget/dev/tables/systems/
 test-results/
 review/
+
+# Wrangler's local state (cloud/: `npm run dev`)
+.wrangler/

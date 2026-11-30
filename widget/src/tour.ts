@@ -4,11 +4,11 @@
  * round trip next time) and by the plugin (so a second app on another port
  * doesn't show it again).
  */
-import { enter, leave } from './anim'
+import { enter, leave } from './core/anim'
 import { api } from './api'
-import { clear, h } from './dom'
+import { clear, h } from './core/dom'
 import { prefs } from './prefs'
-import { actionOf } from './router'
+import { actionOf } from './core/router'
 
 const SEEN_KEY = 'inspeck:tour-seen'
 

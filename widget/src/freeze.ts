@@ -17,7 +17,7 @@
  *    driven from JavaScript (Lottie, GSAP, canvas) waits for its next frame,
  *    which the page doesn't get until you release.
  *
- * Frozen with F, the page's network answers are held too (hold.ts), so a
+ * Frozen with F (or P), the page's network answers are held too (hold.ts), so a
  * loading state you caught stays a loading state.
  */
 

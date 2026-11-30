@@ -7,10 +7,10 @@ import { highlight, middle, resolved } from './css/highlight'
 import { present, rootFontPx } from './css/units'
 import { prefs } from './prefs'
 import { splitList } from './css/rules'
-import { enter, leave, play } from './anim'
-import { clear, copyToClipboard, h, svg } from './dom'
+import { enter, leave, play } from './core/anim'
+import { clear, copyToClipboard, h, svg } from './core/dom'
 import { ICONS } from './icons'
-import { actionOf } from './router'
+import { actionOf } from './core/router'
 import { cancelFrame, nextFrame } from './native'
 import { listen, voiceReady, warmVoice, type Listening, type VoiceEvent } from './voice'
 import { isHashRoute } from './env'
@@ -19,6 +19,8 @@ const GAP = 8
 /** A value longer than this that is a comma list shows its first item and a count. */
 const LIST_MAX = 34
 const LABEL_MAX = 34
+/** A token's chip on the card: long names keep their start and end (el-table…bg-color), so the colour it holds still fits beside it. */
+const CARD_TOKEN_MAX = 20
 const EDGE = 8
 const MAX_NOTE_LINES = 4
 const PLACEHOLDER = 'Add a note for Claude…'
@@ -99,6 +101,13 @@ export function renderCss(d: Description): HTMLDivElement {
        or a value cut off at the card's edge (that one is checked when the pointer arrives). */
     /* A value set by CSS Inspeck couldn't read is what renders, not what's written: the tip says so. */
     const hides = items.length > 1 || /var\(|≈/.test(shown) || !!l.unread
+    /* What it comes to leads, in amber; how it was written follows, dimmer (21px  150%, 14px  0.875rem,
+       1px solid #DEE2E6  var(--bs-border-width) solid #DEE2E6). A value that is one token keeps its own order:
+       the token, then the colour or size it holds. */
+    const res = l.resolved ? present(l.resolved, l.prop, fmt) : null
+    const swap = !!res && items.length === 1 && !l.unread && !/^var\([^()]*\)$/.test(shown.trim())
+    const lead = swap ? res! : shown
+    const after = swap ? (res === shown ? null : h('span', { class: 'res' }, shown)) : res ? resolved(res) : null
     const note = l.unread ? 'Set by a stylesheet Inspeck can’t read: this is what renders, not how it’s written'
       : shown.includes('≈') ? '≈ the nearest colour this format can show' : null
     const row = h('div', {
@@ -108,29 +117,53 @@ export function renderCss(d: Description): HTMLDivElement {
     },
       h('span', { class: 'c-prop' }, l.prop), h('span', { class: 'c-punct' }, ': '),
       /* The value may be cut short; the resolved value after it never is. */
-      h('span', { class: 'val' }, highlight(shown)),
-      items.length > 1 ? h('span', { class: 'more' }, `+${items.length - 1}`) : null,
-      l.resolved ? resolved(present(l.resolved, l.prop, fmt)) : null)
+      h('span', { class: 'val' }, ...valueParts(l.prop, lead)),
+      items.length > 1 && !/^font-family$/.test(l.prop) ? h('span', { class: 'more' }, `+${items.length - 1}`) : null,
+      after)
     box.appendChild(row)
   }
   if (!d.lines.length) box.appendChild(h('div', { class: 'decl empty' }, 'No styles of its own'))
   return box
 }
 
+/** Padding or margin with two values reads as up-and-down, then side-to-side, each behind its arrow. */
+function valueParts(prop: string, value: string): Node[] {
+  const two = /^(padding|margin)$/.test(prop) && !/var\(/.test(value) ? value.match(/^(\S+) (\S+)$/) : null
+  if (!two) return [highlight(value, CARD_TOKEN_MAX)]
+  return [
+    h('span', { class: 'pv' }, svg(ICONS.padV, 12, 2.5), highlight(two[1], CARD_TOKEN_MAX)),
+    h('span', { class: 'pv' }, svg(ICONS.padH, 12, 2.5), highlight(two[2], CARD_TOKEN_MAX)),
+  ]
+}
+
+/** The one short name the card shows: an id or a class that names it (.btn, #signup); when the code
+    names nothing, a stand-in, its role or tag, which reads a step dimmer. The outline already shows
+    which element it is, so its words are left out. A CSS Modules build hash is dropped. */
+export function shortLabel(label: string): { name: string; dim: boolean } {
+  const text = /^Text in (.+)$/.exec(label)
+  if (text) { const inner = shortLabel(text[1]); return { name: `Text in ${inner.name}`, dim: inner.dim } }
+  const named = /^[a-z][\w-]*([#.])(.+)$/i.exec(label)
+  if (named) return { name: named[1] + named[2].replace(/^([A-Z]\w*_\w+)__[\w-]{5}$/, '$1'), dim: false }
+  const role = /^([a-z][\w-]*) “/.exec(label) ?? /^[a-z][\w-]*\[role=([\w-]+)\]$/.exec(label)
+  if (role) return { name: role[1], dim: true }
+  if (/^[a-z][\w-]*$/.test(label)) return { name: label, dim: true }
+  return { name: label, dim: false }
+}
+
 function renderHead(d: Pick<Description, 'label' | 'size' | 'component'>, extra: Array<Node | null> = [], num?: number, lead?: Node): HTMLDivElement {
+  const { name, dim } = shortLabel(d.label)
+  const shown = middle(name, LABEL_MAX)
   return h('div', { class: 'card-head' },
+    num ? h('span', { class: 'pin-n' }, h('span', { class: 'ini' }, String(num))) : null,
     lead ?? null,
-    num ? h('span', { class: 'num' }, `#${num}`) : null,
-    /* A long label (a stack of utility classes) keeps its start and its end. */
-    /* The full name as a tooltip only when it had to be shortened; otherwise it would just repeat itself. */
-    h('span', { class: 'label', 'data-tip': middle(d.label, LABEL_MAX) !== d.label ? d.label : null }, middle(d.label, LABEL_MAX)),
-    d.component ? h('span', { class: 'comp', 'data-tip': d.component, 'data-tip-if': 'clipped' }, d.component) : null,
-    h('span', { class: 'size' }, d.size),
+    /* A long name keeps its start and its end; the full one is its tip, only when it had to be shortened. */
+    h('span', { class: 'label', 'data-dim': dim ? '' : null, 'data-tip': shown !== d.label ? d.label : null }, shown),
+    d.size ? h('span', { class: 'size' }, svg(ICONS.frame, 12, 2.5), d.size) : null,
     ...extra)
 }
 
 const tool = (action: string, icon: keyof typeof ICONS, label: string) =>
-  h('button', { type: 'button', class: 'tool', 'data-action': action, 'aria-label': label, 'data-tip': label }, svg(ICONS[icon], 13))
+  h('button', { type: 'button', class: 'tool', 'data-action': action, 'aria-label': label, 'data-tip': label }, svg(ICONS[icon], 16, 1.875))
 
 export const cssText = (d: Description) => d.lines.map(l => `${l.prop}: ${l.value};`).join('\n')
 
@@ -177,7 +210,7 @@ function reveal(cls: string, open: boolean, ...children: Array<Node | null>): HT
 const setOpen = (el: HTMLElement | null | undefined, open: boolean) => el?.toggleAttribute('data-open', open)
 
 /** Fold the CSS away on the first keystroke of a note. Off while we try the card with the CSS always showing. */
-const AUTO_FOLD = false
+const AUTO_FOLD = true
 const SENT_HOLD_MS = 750
 
 export function createCard(ui: HTMLElement): Card {
@@ -189,7 +222,7 @@ export function createCard(ui: HTMLElement): Card {
   let desc: Description | null = null
   let opts: PinOptions | null = null
   let parts: {
-    cssWrap: HTMLElement | null; noteWrap: HTMLElement; statusWrap: HTMLElement; status: HTMLElement
+    cssWrap: HTMLElement | null; noteWrap: HTMLElement; footWrap: HTMLElement; statusWrap: HTMLElement; status: HTMLElement
     note: HTMLTextAreaElement; send: HTMLButtonElement
   } | null = null
   let busy = false
@@ -255,7 +288,7 @@ export function createCard(ui: HTMLElement): Card {
   const status = (text: string, kind: 'ok' | 'error') => {
     if (!parts) return
     clear(parts.status)
-    parts.status.append(...(kind === 'ok' ? [svg(ICONS.check, 13, 2.4)] : []), text)
+    parts.status.append(...(kind === 'ok' ? [svg(ICONS.check, 12, 2.5)] : []), text)
     parts.status.dataset.kind = kind
     setOpen(parts.statusWrap, true)
   }
@@ -269,12 +302,16 @@ export function createCard(ui: HTMLElement): Card {
      shows them again, ready to edit. */
 
   const rowOf = () => parts?.note.closest<HTMLElement>('.note') ?? null
-  const micOf = () => rowOf()?.querySelector<HTMLElement>('.mic') ?? null
+  /* The mic sits in the footer under the box, beside send. */
+  const micOf = () => el.querySelector<HTMLElement>('.note-foot .mic')
   const layerOf = () => rowOf()?.querySelector<HTMLElement>('.voice-text') ?? null
 
   /** The row says voice is on (the text box hands its text to the layer, send keeps quiet); the mic says how. */
   const voiceState = (state: 'loading' | 'listening' | 'finishing' | null) => {
     const row = rowOf(), mic = micOf()
+    /* The card carries it too: the footer says "Listening" while it hears you. */
+    el.toggleAttribute('data-voice', !!state)
+    el.toggleAttribute('data-listening', state === 'listening')
     if (!row || !mic) return
     row.toggleAttribute('data-voice', !!state)
     if (state === 'listening') mic.dataset.state = 'on'
@@ -505,8 +542,8 @@ export function createCard(ui: HTMLElement): Card {
     sync()
     try {
       const r = await opts.onSend(text)
-      /* The note line gives way to the confirmation, then the card bows out. */
-      setOpen(parts.noteWrap, false)
+      /* The footer gives way to the confirmation, then the card bows out. */
+      setOpen(parts.footWrap, false)
       /* Waiting for Claude to be asked, it's added to the page; with Auto-send notes to Claude on, it's gone to Claude. */
       const waits = prefs.get().send === 'ask'
       status(opts.existing ? 'Saved' : `${waits ? 'Added' : 'Sent to Claude'}${r ? ` as #${r.n}` : ''}`, 'ok')
@@ -542,8 +579,10 @@ export function createCard(ui: HTMLElement): Card {
         el.removeAttribute('data-pinned')
         el.removeAttribute('data-sent')
         el.removeAttribute('data-folded')
+        el.removeAttribute('data-voice')
+        el.removeAttribute('data-listening')
         /* Already showing for another element, it moves with the outline's glide (see place). */
-        el.append(renderHead(desc), renderCss(desc))
+        el.append(renderHead(desc, [], undefined, h('span', { class: 'chev', 'aria-hidden': 'true' }, svg(ICONS.chevron, 12, 2.5))), renderCss(desc))
       }
       mode = 'hover'
       enter(el)
@@ -564,44 +603,53 @@ export function createCard(ui: HTMLElement): Card {
       el.removeAttribute('data-sent')
       el.toggleAttribute('data-folded', folded)
       el.setAttribute('data-pinned', '')
-      const close = tool('close-card', 'close', 'Close')
       let head: HTMLDivElement
       let cssWrap: HTMLDivElement | null = null
+      /* Copy appears once a note has been added (opened again from its pin); Esc or a click away closes. */
+      const tools = o.existing ? [h('span', { class: 'tools' }, tool('copy', 'copy', 'Copy details'))] : []
       if (desc) {
         /* The whole head is the fold toggle, so it's always in the same place. */
-        const chevron = h('span', { class: 'chev', 'aria-hidden': 'true' }, svg(ICONS.chevron, 10, 2.4))
-        head = renderHead(desc, [h('span', { class: 'tools' }, tool('copy', 'copy', 'Copy details'), close)], o.existing?.n, chevron)
+        const chevron = h('span', { class: 'chev', 'aria-hidden': 'true' }, svg(ICONS.chevron, 12, 2.5))
+        head = renderHead(desc, tools, o.existing?.n, chevron)
         head.setAttribute('data-action', 'fold')
         head.setAttribute('role', 'button')
         head.setAttribute('aria-label', 'Show or hide the CSS')
         cssWrap = reveal('css-wrap', !folded, renderCss(desc))
       } else {
-        head = renderHead(o.group ?? { label: 'Area', size: '' }, [h('span', { class: 'tools' }, close)], o.existing?.n)
+        head = renderHead(o.group ?? { label: 'Area', size: '' }, [], o.existing?.n)
       }
       cancelVoice()
       /* maxlength stops typing and trims a paste at the limit; sync() says why. */
       const note = h('textarea', { class: 'note-input', rows: 1, placeholder: PLACEHOLDER, 'aria-label': 'Note for Claude', spellcheck: 'true', maxlength: NOTE_MAX })
       if (o.existing) note.value = o.existing.note
       else if (o.draft) note.value = o.draft
-      const sendBtn = h('button', { type: 'button', class: 'send', 'data-action': 'send', 'aria-label': o.existing ? 'Save note' : prefs.get().send === 'ask' ? 'Add note' : 'Send to Claude', disabled: true }, svg(ICONS.enter, 13, 2.2))
+      const sendLabel = o.existing ? 'Save note' : prefs.get().send === 'ask' ? 'Add note' : 'Send to Claude'
+      const sendBtn = h('button', { type: 'button', class: 'send', 'data-action': 'send', 'aria-label': sendLabel, 'data-tip': sendLabel, disabled: true }, svg(o.existing ? ICONS.check : ICONS.arrowUp, 16, 1.875))
       /* The pinned parts start closed and open on the next frame, so the card
          grows from what you were just hovering into the note. */
       /* Voice, where this Mac can do it: a mic beside send, holding its glyph and three level bars in one spot. */
       const mic = voiceReady()
         ? h('button', { type: 'button', class: 'mic', 'data-action': 'mic', 'aria-label': 'Speak your note', 'aria-pressed': 'false', 'data-tip': 'Speak your note' },
-          h('span', { class: 'glyph' }, svg(ICONS.mic, 14, 1.9)), h('span', { class: 'bars', 'aria-hidden': 'true' }, ...BAR_GAIN.map(() => h('i', {}))))
+          h('span', { class: 'glyph' }, svg(ICONS.mic, 16, 1.875)), h('span', { class: 'bars', 'aria-hidden': 'true' }, ...BAR_GAIN.map(() => h('i', {}))))
         : null
       const field = h('div', { class: 'note-field' }, note, mic ? h('div', { class: 'voice-text', 'aria-hidden': 'true' }) : null)
       if (mic) warmVoice()
-      const noteWrap = reveal('note-wrap', false, h('div', { class: 'note' }, field, mic, sendBtn))
+      /* The box holds only the words; under it, a footer: Delete (or "Listening") on the left, the mic and send on the right. */
+      const noteWrap = reveal('note-wrap', false, h('div', { class: 'note' }, field))
       const statusEl = h('div', { class: 'status', role: 'status' })
       const statusWrap = reveal('status-wrap quick', false, statusEl)
-      const actionsWrap = o.onDelete ? reveal('actions-wrap', false, h('div', { class: 'note-actions' }, h('button', { type: 'button', class: 'link', 'data-action': 'delete' }, svg(ICONS.trash, 12), 'Delete'))) : null
+      const footer = h('div', { class: 'note-foot' },
+        o.onDelete ? h('button', { type: 'button', class: 'link', 'data-action': 'delete' }, svg(ICONS.trash, 16, 1.875), 'Delete') : null,
+        h('span', { class: 'listening', 'aria-hidden': 'true' }, h('i', {}), 'Listening'),
+        h('span', { class: 'end' }, mic, sendBtn))
+      const footWrap = reveal('foot-wrap', false, footer)
       micTip = h('div', { class: 'card-tip', role: 'tooltip' })
       micTipFor = null
-      el.append(head, ...(cssWrap ? [cssWrap] : []), noteWrap, statusWrap, ...(actionsWrap ? [actionsWrap] : []), micTip)
+      el.removeAttribute('data-voice')
+      el.removeAttribute('data-listening')
+      el.append(head, ...(cssWrap ? [cssWrap] : []), noteWrap, statusWrap, footWrap, micTip)
       el.querySelectorAll<HTMLElement>('[data-tip]').forEach(tipOnHover)
-      parts = { cssWrap, noteWrap, statusWrap, status: statusEl, note, send: sendBtn }
+      parts = { cssWrap, noteWrap, footWrap, statusWrap, status: statusEl, note, send: sendBtn }
       full = false
       if (!wasShowing) enter(el)
       sync()
@@ -611,7 +659,7 @@ export function createCard(ui: HTMLElement): Card {
       focusNote()
       nextFrame(() => {
         setOpen(noteWrap, true)
-        setOpen(actionsWrap, true)
+        setOpen(footWrap, true)
         if (parts?.note === note && (el.getRootNode() as ShadowRoot).activeElement !== note) focusNote()
       })
     },

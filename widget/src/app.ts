@@ -5,26 +5,27 @@ import { createCard, type Card } from './card'
 import { warmUp } from './css/cascade'
 import { borrowSheetsWith } from './css/rules'
 import { framedByInspeck, peerIn, reachFrame, reachFrames } from './frames'
-import { h, isEditable, typingOnPage, visibleText } from './dom'
+import { h, isEditable, typingOnPage } from './core/dom'
 import { isToggleKey, keyName } from './keys'
 import { pageHref, pageUrl, SERVER, tabStore } from './env'
 import { createFreeze, FROZEN_BLOCK, type Freeze } from './freeze'
-import { createHost, type Host } from './host'
-import { anchorOf, createNotes, type Notes } from './notes'
-import { createOutline, type Outline } from './outline'
-import { childToward, elementAt, parentOf, pickable, snap, clickThroughAt, paints, textAt, textRect } from './pick'
-import { actionOf, createRouter } from './router'
-import { selectorFor } from './selector'
+import { createHost, type Host } from './core/host'
+import { CSS } from './styles'
+import { createNotes, type Notes } from './notes'
+import { addressOf, areaAddressOf } from './core/address'
+import { commonAncestor } from './core/area'
+import { createOutline, type Outline } from './core/outline'
+import { childToward, elementAt, parentOf, pickable, snap, clickThroughAt, paints, textAt } from './core/pick'
+import { actionOf, createRouter } from './core/router'
+import { selectorFor } from './core/selector'
 import { createSpacing, type Spacing } from './spacing'
 import { sourceOf, type SourceAt } from './source'
 import { createTour, type Tour } from './tour'
 import { createSettings, type Settings } from './settings'
 import { prefs } from './prefs'
 import { checkVoice } from './voice'
-import { createMarquee, MAX_MEMBERS, unionOf, type Box, type Marquee } from './marquee'
-import { labelOf } from './css/describe'
+import { createMarquee, MAX_MEMBERS, unionOf, type Box, type Marquee } from './core/marquee'
 import { createToolbar, type Toolbar } from './toolbar'
-import { openPathOf } from './transient'
 import { nextFrame } from './native'
 
 /* Presses that would act on the app. While Inspeck is open they pick instead. */
@@ -43,14 +44,6 @@ const wait = <T>(ms: number, value: T) => new Promise<T>(r => setTimeout(() => r
 
 /** How far the pointer moves with the button down before a click becomes a drag. */
 const DRAG_PX = 5
-
-/** The nearest element holding all of them. */
-function commonAncestor(els: Element[]): Element | null {
-  if (!els.length) return null
-  let a: Element | null = els[0].parentElement
-  while (a && !els.every(e => a!.contains(e))) a = a.parentElement
-  return a && a !== document.documentElement ? a : null
-}
 
 /** The widget at this version, trying until it's on the page: the port may be changing hands this very instant,
     and with the old one gone, nothing else would bring Inspeck back to this tab. */
@@ -129,7 +122,7 @@ export class App {
     this.quietIn = opts.quietIn ?? null
     /* Stylesheets the page can't read itself (a CDN's) come through the plugin. */
     borrowSheetsWith(href => api.css(href))
-    this.host = createHost()
+    this.host = createHost('inspeck-root', CSS)
     /* First in the layer, so the card, markers and pill all sit above it. */
     this.frost = h('div', { class: 'frost', hidden: true })
     this.host.ui.appendChild(this.frost)
@@ -271,7 +264,7 @@ export class App {
     if (!this.pinned) this.setTarget(this.target)
   }
 
-  /** F: freeze or release at once, with the pointer where it is. */
+  /** F or P: freeze or release at once, with the pointer where it is. */
   private toggleFreeze(): void {
     if (this.freeze.manual) this.freeze.unfreeze(true)
     else this.freeze.freeze(true)
@@ -304,7 +297,7 @@ export class App {
       const o = this.overlay
       const onOverlay = !!o && o.isConnected && paints(o) && (r => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)(o.getBoundingClientRect())
       if (!onOverlay) this.overlay = null
-      const raw = onOverlay ? o : elementAt(x, y, this.host.el)
+      const raw = onOverlay ? o : elementAt(x, y, this.host.el, framedByInspeck)
       /* A frame a script filled in after it loaded: Inspeck goes in now, and answers for it from inside. */
       if (raw instanceof HTMLIFrameElement) reachFrame(raw)
       /* Once the pointer rests, look again for a click-through layer on top. */
@@ -520,20 +513,7 @@ export class App {
   }
 
   private noteForGroup(holder: Element, members: Element[], box: Box, text: string) {
-    const doc = (b: Box) => ({ x: Math.round(b.left + scrollX), y: Math.round(b.top + scrollY), w: Math.round(b.right - b.left), h: Math.round(b.bottom - b.top) })
-    const area = unionOf(members) ?? box
-    return {
-      note: text,
-      page: pageHref(),
-      element: { selector: holder === document.body ? 'body' : selectorFor(holder), tag: holder.tagName.toLowerCase(), name: members.length ? `${members.length} elements` : 'Area' },
-      group: members.map(m => {
-        const t = visibleText(m)
-        return { selector: selectorFor(m), name: labelOf(m), ...(t ? { text: t.slice(0, 120) } : {}) }
-      }),
-      at: { x: Math.round(area.right + scrollX), y: Math.round(area.top + scrollY) },
-      rect: doc(area),
-      css: [],
-    }
+    return { note: text, page: pageHref(), ...areaAddressOf(holder, members, box), css: [] }
   }
 
   unpin(): void {
@@ -551,28 +531,20 @@ export class App {
     this.target = null
     this.stepped = false
     /* The card just bowed out; don't bring the hover card straight back over the same spot. */
-    this.rest = elementAt(this.pointer.x, this.pointer.y, this.host.el)
+    this.rest = elementAt(this.pointer.x, this.pointer.y, this.host.el, framedByInspeck)
     if (this.open) this.schedulePick()
   }
 
   private noteFor(el: Element, text: string, words: Text | null = null) {
-    const r = words ? textRect(words) : el.getBoundingClientRect()
     const d = this.card.description
-    const visible = words ? (words.textContent ?? '').replace(/\s+/g, ' ').trim() : visibleText(el)
+    const { element, at, rect } = addressOf(el, words)
     return {
       note: text,
       page: pageHref(),
-      element: {
-        selector: selectorFor(el),
-        tag: el.tagName.toLowerCase(),
-        ...(visible ? { text: visible.slice(0, 120) } : {}),
-        ...(d?.component ? { trail: [d.component] } : {}),
-        ...(d ? { name: d.label } : {}),
-        ...(openPathOf(el) ?? {}),
-      },
-      /* Where the marker sits: the top-right corner, or the end of a line of text. */
-      at: (({ x, y }) => ({ x: Math.round(x + scrollX), y: Math.round(y + scrollY) }))(anchorOf(el)),
-      rect: { x: Math.round(r.left + scrollX), y: Math.round(r.top + scrollY), w: Math.round(r.width), h: Math.round(r.height) },
+      /* The shared address (core/address), plus what only this widget knows: the card's label and a dev build's component. */
+      element: { ...element, ...(d?.component ? { trail: [d.component] } : {}), ...(d ? { name: d.label } : {}) },
+      at,
+      rect,
       css: (d?.lines ?? []).map(l => ({ property: l.prop, value: l.value, ...(l.resolved ? { resolved: l.resolved } : {}) })),
     }
   }
@@ -664,7 +636,7 @@ export class App {
   private pressAt(p: PointerEvent): void {
     /* Pick fresh at the press point: the pointer may not have moved since the last frame. */
     this.pointer = { x: p.clientX, y: p.clientY }
-    const raw = clickThroughAt(p.clientX, p.clientY, this.host.el) ?? elementAt(p.clientX, p.clientY, this.host.el)
+    const raw = clickThroughAt(p.clientX, p.clientY, this.host.el) ?? elementAt(p.clientX, p.clientY, this.host.el, framedByInspeck)
     this.rest = null
     if (!this.pinned) {
       if (!this.stepped || raw !== this.raw) { this.raw = raw; this.stepped = false; this.pickAt(raw, p.clientX, p.clientY) }
@@ -713,8 +685,11 @@ export class App {
         if (e.metaKey || e.ctrlKey || e.altKey) return
         this.setCssOnHover(!this.cssOnHover)
         return 'swallow'
+      /* F, or P for pause: the same freeze, motion and all. */
       case 'f':
       case 'F':
+      case 'p':
+      case 'P':
         if (e.metaKey || e.ctrlKey || e.altKey) return
         this.toggleFreeze()
         return 'swallow'

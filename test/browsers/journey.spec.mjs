@@ -118,6 +118,11 @@ test('each shortcut on the list does what it says: I, C, hold ⇧, ↑/↓, F, h
   expect(await frozen(), 'F freezes').toBe(true)
   await p.keyboard.press('Escape'); await p.waitForTimeout(400)
   expect(await frozen(), 'Esc releases the freeze').toBe(false)
+  /* P pauses the same way, and pressed again lets go. */
+  await p.keyboard.press('p'); await p.waitForTimeout(400)
+  expect(await frozen(), 'P freezes too').toBe(true)
+  await p.keyboard.press('p'); await p.waitForTimeout(400)
+  expect(await frozen(), 'P again releases').toBe(false)
   expect((await state()).open).toBe(true)
   await p.keyboard.press('Escape'); await p.waitForTimeout(400)
   expect((await state()).open, 'then closes Inspeck').toBe(false)
@@ -127,7 +132,7 @@ test('each shortcut on the list does what it says: I, C, hold ⇧, ↑/↓, F, h
   await tap(p, '[data-action="settings"]')
   await tap(p, '[data-page="keys"]')
   await p.waitForTimeout(400)
-  for (const [key, cap] of [['c', 'c'], ['f', 'f'], ['ArrowUp', 'arrowup'], ['Shift', 'shift']]) {
+  for (const [key, cap] of [['c', 'c'], ['f', 'f'], ['p', 'p'], ['ArrowUp', 'arrowup'], ['Shift', 'shift']]) {
     await p.keyboard.down(key); await p.waitForTimeout(150)
     expect(await shadow(p, (root, cap) => root.querySelector(`.settings .cap[data-k="${cap}"]`)?.hasAttribute('data-down'), cap), `${key} lights its keycap`).toBe(true)
     await p.keyboard.up(key); await p.waitForTimeout(150)

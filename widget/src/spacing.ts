@@ -2,8 +2,8 @@
    bands outside it) and the gaps between its children, each with its number.
    Keep holding it and move to another element: the first one stays outlined
    and the distance between the two is drawn instead. One key for both. */
-import { enter, leave } from './anim'
-import { clear, h } from './dom'
+import { enter, leave } from './core/anim'
+import { clear, h } from './core/dom'
 
 export interface Spacing {
   draw(el: Element): void

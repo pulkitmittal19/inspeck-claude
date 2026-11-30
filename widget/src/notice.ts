@@ -1,7 +1,7 @@
 /* A page opened straight from a file (file://, a double-click) can't use Inspeck: every website can make a
  * page with the same "no address" origin, so the plugin never answers one, or notes could be read by any
  * site. Rather than stay silent, a small note in the corner says how to open it so Inspeck works. */
-import { h } from './dom'
+import { h } from './core/dom'
 
 export function fileNotice(): void {
   const show = () => {

@@ -1,6 +1,6 @@
 /* The widget's icons: Hugeicons (free set, @hugeicons/core-free-icons 4.4.0, MIT, (c) 2025 Hugeicons), shapes
    only: size, stroke and caps come from svg(), so each sits right at the size it's drawn. */
-import type { IconSpec } from './dom'
+import type { IconSpec } from './core/dom'
 
 const p = (d: string): [string, Record<string, string>] => ['path', { d }]
 
@@ -23,6 +23,17 @@ export const ICONS = {
   info: [['circle', { cx: '12', cy: '12', r: '10' }], p('M12 16V12'), p('M12.125 8.25H12M12.25 8.25C12.25 8.11193 12.1381 8 12 8C11.8619 8 11.75 8.11193 11.75 8.25C11.75 8.38807 11.8619 8.5 12 8.5C12.1381 8.5 12.25 8.38807 12.25 8.25Z')],
   /* Sliders: Settings. */
   settings: [p('M2.99982 12.0002H10.9998'), p('M13.9998 5.00015L20.9998 5.00015'), p('M11.9998 19.0002L20.9998 19.0002'), p('M2.99982 5.00015H9.99982M9.99982 5.00015V3.00015M9.99982 5.00015V7.00015'), p('M2.99982 19.0002H7.99982M7.99982 19.0002V17.0002M7.99982 19.0002V21.0002'), p('M14.9998 12.0002L20.9998 12.0002M14.9998 12.0002V10.0002M14.9998 12.0002V14.0002')],
+  /* The Inspeck mark, as on inspeck.in: rounded frame corners around a measuring beam. Drawn at 20 with stroke 2. */
+  mark: [p('M4 8.5V5.5A1.5 1.5 0 0 1 5.5 4H8.5'), p('M15.5 4H18.5A1.5 1.5 0 0 1 20 5.5V8.5'), p('M20 15.5V18.5A1.5 1.5 0 0 1 18.5 20H15.5'), p('M8.5 20H5.5A1.5 1.5 0 0 1 4 18.5V15.5'), p('M9 12H15'), p('M9 10V14'), p('M15 10V14')],
+  /* An element's size: the corners of its box (FullScreen). */
+  frame: [p('M15.5 21C16.8956 21 17.5933 21 18.1611 20.8278C19.4395 20.44 20.44 19.4395 20.8278 18.1611C21 17.5933 21 16.8956 21 15.5M21 8.5C21 7.10444 21 6.40666 20.8278 5.83886C20.44 4.56046 19.4395 3.56004 18.1611 3.17224C17.5933 3 16.8956 3 15.5 3M8.5 21C7.10444 21 6.40666 21 5.83886 20.8278C4.56046 20.44 3.56004 19.4395 3.17224 18.1611C3 17.5933 3 16.8956 3 15.5M3 8.5C3 7.10444 3 6.40666 3.17224 5.83886C3.56004 4.56046 4.56046 3.56004 5.83886 3.17224C6.40666 3 7.10444 3 8.5 3')],
+  /* Send: up (ArrowUp02). */
+  arrowUp: [p('M12 5.5V19'), p('M18 11C18 11 13.5811 5.00001 12 5C10.4188 4.99999 6 11 6 11')],
+  /* Padding, top and bottom / left and right (ArrowVertical, ArrowHorizontal). */
+  padV: [p('M9 5C9.58984 4.39316 11.1597 2 12 2C12.8403 2 14.4102 4.39316 15 5'), p('M9 19C9.58984 19.6068 11.1597 22 12 22C12.8403 22 14.4102 19.6068 15 19'), p('M12 2.23145V21.769')],
+  padH: [p('M5 9C4.39316 9.58984 2 11.1597 2 12C2 12.8403 4.39316 14.4102 5 15'), p('M19 9C19.6068 9.58984 22 11.1597 22 12C22 12.8403 19.6068 14.4102 19 15'), p('M2.42285 11.9795H21.868')],
+  /* A picker's caret (ArrowDown01). */
+  caret: [p('M18 9.00005C18 9.00005 13.5811 15 12 15C10.4188 15 6 9 6 9')],
 } satisfies Record<string, IconSpec>
 
 export type IconName = keyof typeof ICONS

@@ -7,14 +7,19 @@
  * and back, growing or shrinking to fit the page it shows. One list: the key worth learning, I, first,
  * then the quicker ways to look closer. While it's showing, a key you
  * press lights up its keycap, so the list answers "which one was that?". */
-import { enter, leave } from './anim'
-import { pageUrl } from './env'
-import { copyToClipboard, h, svg } from './dom'
+import { enter, leave } from './core/anim'
+import { pageHref, pageUrl, SERVER, TAB_ID } from './env'
+import { copyToClipboard, h, svg } from './core/dom'
 import { ICONS } from './icons'
 import { SHORTCUTS, shortcutRow } from './keys'
 import { prefs, type Prefs } from './prefs'
-import { actionOf } from './router'
-import { api } from './api'
+import { actionOf } from './core/router'
+import { api, call } from './api'
+
+/** Settings › Comments on your live site: its own small script (sites.ts), loaded the first time that page opens. */
+export interface Sites { mount(box: HTMLElement, ctx: SitesContext): void; click(action: string, el: HTMLElement): void }
+export interface SitesContext { call: typeof call; page: string; tab: string; h: typeof h; svg: typeof svg; icons: typeof ICONS; copy: typeof copyToClipboard; close(): void }
+declare global { interface Window { __INSPECK_SITES__?: Sites } }
 
 /** What the person sends in their Claude chat so it listens for notes: Claude links this site to the chat
     and starts its watcher. The address says which app, so the notes go to that chat with others open. */
@@ -22,8 +27,8 @@ export const listenMessage = () => `Listen for my Inspeck notes on ${pageUrl().o
 
 /* "As is": each value the way the code writes it (px here, rem there), which is what the card starts with. */
 const ROWS: Array<{ key: 'sizes' | 'colors'; label: string; options: Array<[string, string]> }> = [
-  { key: 'sizes', label: 'Show sizes in', options: [['written', 'As is'], ['px', 'px'], ['rem', 'rem']] },
-  { key: 'colors', label: 'Show colors as', options: [['written', 'As is'], ['hex', 'hex'], ['rgb', 'rgb'], ['oklch', 'oklch']] },
+  { key: 'sizes', label: 'Sizes', options: [['written', 'As is'], ['px', 'px'], ['rem', 'rem']] },
+  { key: 'colors', label: 'Colors', options: [['written', 'As is'], ['hex', 'hex'], ['rgb', 'rgb'], ['oklch', 'oklch']] },
 ]
 
 /** How long a page change takes (matches the CSS). */
@@ -46,24 +51,12 @@ export function createSettings(ui: HTMLElement, onToggle: (open: boolean) => voi
   let open = false
 
   /* ---------- the main page ----------
-     Built once; a change only moves the selection, so hover and focus stay put. */
-  const main = h('div', { class: 'set-view' }, h('p', { class: 'set-title' }, 'Settings'))
-  for (const row of ROWS) {
-    main.append(h('div', { class: 'set-row' },
-      h('span', { class: 'set-label', id: `ix-set-${row.key}` }, row.label),
-      h('div', { class: 'seg', role: 'radiogroup', 'aria-labelledby': `ix-set-${row.key}` },
-        ...row.options.map(([value, text]) => h('button', {
-          type: 'button', class: 'seg-opt', role: 'radio', 'data-action': 'pref', 'data-key': row.key, 'data-value': value,
-        }, text)))))
-  }
+     Built once; a change only moves the selection, so hover and focus stay put.
+     The two features lead, each with one line on who it reaches: notes go to your Claude chat, comments
+     are for your team on the live site. Then a line, then how the card writes values, then the keys. */
+  const main = h('div', { class: 'set-view' })
   /* Off: notes wait on the page until you ask Claude for them in the chat. On: each goes as you place it. */
-  const live = h('button', { type: 'button', class: 'switch', role: 'switch', 'data-action': 'live', 'aria-labelledby': 'ix-set-live', 'aria-describedby': 'ix-set-live-more' }, h('span', { class: 'knob' }))
-  /* The ⓘ says what each state means, on hover or focus. */
-  const more = h('span', { class: 'info', tabindex: '0', 'aria-label': 'What this does' },
-    svg(ICONS.info, 13, 1.8),
-    h('span', { class: 'info-tip', role: 'tooltip', id: 'ix-set-live-more' },
-      h('span', {}, h('b', {}, 'On:'), ' each note goes to Claude as you add it, and Claude starts on it.'),
-      h('span', {}, h('b', {}, 'Off:'), ' notes wait on the page until you ask Claude to check them in the chat.')))
+  const live = h('button', { type: 'button', class: 'switch', role: 'switch', 'data-action': 'live', 'aria-labelledby': 'ix-set-live' }, h('span', { class: 'knob' }))
   /* Auto-send sends each note to the chat, but Claude only picks one up by itself while the chat is
      listening, and only the chat can start that. So turning Auto-send on, this asks whether a chat is
      listening for this tab (in Claude's own browser it usually is): if so, it just says so; if not, it gives
@@ -71,41 +64,72 @@ export function createSettings(ui: HTMLElement, onToggle: (open: boolean) => voi
   let justTurnedOn = false
   /* Whether a chat is listening: unknown (null) until the answer comes. */
   let heard: boolean | null = null
-  const copyBtn = h('button', { type: 'button', class: 'listen-copy', 'data-action': 'copy-listen', 'aria-label': 'Copy the message' }, svg(ICONS.copy, 12, 2))
-  const listenOk = h('p', { class: 'listen-line listen-ok' }, svg(ICONS.check, 11, 2.4), 'Going to your Claude chat')
+  const copyBtn = h('button', { type: 'button', class: 'listen-copy', 'data-action': 'copy-listen', 'aria-label': 'Copy the message' }, svg(ICONS.copy, 16, 1.875))
+  const listenOk = h('p', { class: 'listen-line listen-ok' }, svg(ICONS.check, 12, 2.5), 'Going to your Claude chat')
   const listenAsk = h('div', {},
     h('p', { class: 'listen-line' }, 'Now send this in your Claude chat, once per chat, so Claude picks notes up as they come:'),
     h('div', { class: 'listen-msg' }, h('span', {}, listenMessage()), copyBtn))
   const listenHint = h('div', { class: 'listen-wrap' }, h('div', { class: 'listen' }, listenOk, listenAsk))
+  const chevron = () => h('span', { class: 'set-end' }, svg(ICONS.chevron, 12, 2.5))
+  const two = (id: string, title: string, sub: string) => h('span', { class: 'tx' }, h('span', { class: 't', id }, title), h('span', { class: 's' }, sub))
+  /* Sizes and Colors: the value, quietly, and a small menu under it. */
+  const pickers = ROWS.map(row => {
+    const shown = h('span', {})
+    const btn = h('button', { type: 'button', class: 'pick', 'data-action': 'pick', 'data-key': row.key, 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-labelledby': `ix-set-${row.key}` }, shown, svg(ICONS.caret, 12, 2.5))
+    const menu = h('div', { class: 'set-menu', role: 'menu', hidden: true },
+      ...row.options.map(([value, text]) => h('button', {
+        type: 'button', class: 'seg-opt', role: 'menuitemradio', 'data-action': 'pref', 'data-key': row.key, 'data-value': value,
+      }, text, svg(ICONS.check, 12, 2.5))))
+    const rowEl = h('div', { class: 'set-row1' }, h('span', { id: `ix-set-${row.key}` }, row.label), btn, menu)
+    return { key: row.key, options: row.options, shown, btn, menu, rowEl }
+  })
+  const closeMenus = (except?: HTMLElement) => {
+    for (const p of pickers) if (p.menu !== except) { p.menu.hidden = true; p.btn.setAttribute('aria-expanded', 'false') }
+    el.toggleAttribute('data-menu', pickers.some(p => !p.menu.hidden))
+  }
   main.append(
-    h('div', { class: 'set-row set-toggle' }, h('span', { class: 'set-label', id: 'ix-set-live' }, 'Auto-send notes to Claude', more), live),
+    h('div', { class: 'set-row2 set-toggle' }, two('ix-set-live', 'Auto-send notes', 'Straight to your Claude chat'), live),
     listenHint,
-    h('button', { type: 'button', class: 'set-nav', 'data-action': 'set-page', 'data-page': 'keys' },
-      h('span', {}, 'Keyboard shortcuts'), h('span', { class: 'set-nav-end' }, svg(ICONS.chevron, 11, 2.2))),
+    h('button', { type: 'button', class: 'set-row2 set-nav', 'data-action': 'set-page', 'data-page': 'sites' }, two('ix-set-sites', 'Live site comments', 'Your team, on the live site'), chevron()),
+    h('div', { class: 'set-line', role: 'separator' }),
+    ...pickers.map(p => p.rowEl),
+    h('button', { type: 'button', class: 'set-row1 set-nav', 'data-action': 'set-page', 'data-page': 'keys' }, h('span', {}, 'Keyboard shortcuts'), chevron()),
   )
 
   /* ---------- the Shortcuts page ---------- */
   const keys = h('div', { class: 'set-view', 'data-off': '', 'aria-hidden': 'true', inert: true },
     h('button', { type: 'button', class: 'set-back', 'data-action': 'set-page', 'data-page': 'main', 'aria-label': 'Back to settings' },
-      h('span', { class: 'set-back-icon' }, svg(ICONS.chevron, 11, 2.2)), 'Shortcuts'),
+      h('span', { class: 'set-back-icon' }, svg(ICONS.chevron, 12, 2.5)), 'Keyboard shortcuts'),
     h('div', { class: 'sc-list' }, ...SHORTCUTS.map(shortcutRow)),
   )
-  el.append(main, keys)
+  const sitesBox = h('div', {})
+  const sites = h('div', { class: 'set-view', 'data-off': '', 'aria-hidden': 'true', inert: true },
+    h('button', { type: 'button', class: 'set-back', 'data-action': 'set-page', 'data-page': 'main', 'aria-label': 'Back to settings' },
+      h('span', { class: 'set-back-icon' }, svg(ICONS.chevron, 12, 2.5)), 'Live site comments'),
+    sitesBox)
+  el.append(main, keys, sites)
+  const views = { main, keys, sites }
+  type Page = keyof typeof views
+  const mountSites = () => window.__INSPECK_SITES__?.mount(sitesBox, { call, page: pageHref(), tab: TAB_ID, h, svg, icons: ICONS, copy: copyToClipboard, close: () => set(false) })
 
-  let page: 'main' | 'keys' = 'main'
+  let page: Page = 'main'
   let settle = 0
   let settled = () => {}
   /** Slide to a page: the old one slides away and fades as the new one slides in over it. */
-  const show = (to: 'main' | 'keys', animate = true) => {
+  const show = (to: Page, animate = true) => {
     if (to === page) return
     /* A change still under way finishes at once, so a quick back-and-forth never leaves a page stranded. */
     clearTimeout(settle)
     settled()
-    const leaving = page === 'main' ? main : keys
-    const coming = to === 'main' ? main : keys
-    const dir = to === 'keys' ? 'forward' : 'back'
+    const leaving = views[page]
+    const coming = views[to]
+    const dir = to === 'main' ? 'back' : 'forward'
     page = to
     if (to === 'keys') paint()
+    if (to === 'sites') {
+      if (window.__INSPECK_SITES__) mountSites()
+      else document.head.append(Object.assign(document.createElement('script'), { src: `${SERVER}/inspeck-sites.js`, onload: mountSites }))
+    }
     /* Off: not shown, read or reached, and taking no room. */
     const off = (v: HTMLElement, o: boolean) => { v.toggleAttribute('data-off', o); v.toggleAttribute('inert', o); v.setAttribute('aria-hidden', String(o)) }
     /* The panel goes from the height it has to the new page's, while the pages cross. */
@@ -134,6 +158,7 @@ export function createSettings(ui: HTMLElement, onToggle: (open: boolean) => voi
     for (const b of Array.from(el.querySelectorAll<HTMLElement>('.seg-opt'))) {
       b.setAttribute('aria-checked', String(now[b.dataset.key as 'sizes' | 'colors'] === b.dataset.value))
     }
+    for (const p of pickers) p.shown.textContent = p.options.find(([v]) => v === now[p.key])?.[1] ?? p.options[0][1]
     live.setAttribute('aria-checked', String(now.send === 'live'))
     if (now.send !== 'live') justTurnedOn = false
     listenOk.hidden = heard !== true
@@ -145,12 +170,12 @@ export function createSettings(ui: HTMLElement, onToggle: (open: boolean) => voi
   let copiedTimer = 0
   const copyListen = async () => {
     const ok = await copyToClipboard(listenMessage(), el)
-    copyBtn.replaceChildren(svg(ok ? ICONS.check : ICONS.copy, 12, 2.2))
+    copyBtn.replaceChildren(svg(ok ? ICONS.check : ICONS.copy, 16, 1.875))
     copyBtn.toggleAttribute('data-copied', ok)
     copyBtn.setAttribute('aria-label', ok ? 'Copied' : 'Couldn’t copy: select the message and copy it')
     clearTimeout(copiedTimer)
     copiedTimer = window.setTimeout(() => {
-      copyBtn.replaceChildren(svg(ICONS.copy, 12, 2))
+      copyBtn.replaceChildren(svg(ICONS.copy, 16, 1.875))
       copyBtn.removeAttribute('data-copied')
       copyBtn.setAttribute('aria-label', 'Copy the message')
     }, 1600)
@@ -162,7 +187,7 @@ export function createSettings(ui: HTMLElement, onToggle: (open: boolean) => voi
   const set = (o: boolean) => {
     if (o === open) return
     open = o
-    if (o) { sync(); enter(el) } else leave(el, 120, () => { show('main', false); lit.clear(); paint(); justTurnedOn = false; sync() })
+    if (o) { sync(); enter(el) } else leave(el, 120, () => { show('main', false); closeMenus(); lit.clear(); paint(); justTurnedOn = false; sync() })
     onToggle(o)
   }
 
@@ -189,6 +214,13 @@ export function createSettings(ui: HTMLElement, onToggle: (open: boolean) => voi
       if (e.type === 'mousedown') { if (!(e.composedPath()[0] as Element).closest?.('.listen-msg > span')) e.preventDefault(); return true }
       if (e.type === 'click') {
         const a = actionOf(e)
+        /* A picker opens its menu (one at a time); a choice, or a press anywhere else in the panel, closes it. */
+        if (a?.action === 'pick') {
+          const p = pickers.find(x => x.btn === a.el)
+          if (p) { const opening = p.menu.hidden; closeMenus(); p.menu.hidden = !opening; p.btn.setAttribute('aria-expanded', String(opening)); el.toggleAttribute('data-menu', !!opening) }
+          return true
+        }
+        closeMenus()
         if (a?.action === 'pref' && a.el.dataset.key && a.el.dataset.value) prefs.set({ [a.el.dataset.key]: a.el.dataset.value } as Partial<Prefs>)
         if (a?.action === 'live') {
           const on = prefs.get().send !== 'live'
@@ -197,8 +229,9 @@ export function createSettings(ui: HTMLElement, onToggle: (open: boolean) => voi
           prefs.set({ send: on ? 'live' : 'ask' })
           if (on) void api.listening().then(v => v, () => false).then(v => { heard = v; sync() })
         }
-        if (a?.action === 'set-page') show(a.el.dataset.page === 'keys' ? 'keys' : 'main')
-        if (a?.action === 'copy-listen') void copyListen()
+        if (a?.action === 'set-page') show((a.el.dataset.page ?? 'main') in views ? a.el.dataset.page as Page : 'main')
+        else if (a?.action === 'copy-listen') void copyListen()
+        else if (a && page === 'sites') window.__INSPECK_SITES__?.click(a.action, a.el)
       }
       return true
     },

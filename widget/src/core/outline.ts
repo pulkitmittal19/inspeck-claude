@@ -12,7 +12,7 @@
  */
 import { enter, leave, reducedMotion } from './anim'
 import { h } from './dom'
-import { cancelFrame, nextFrame } from './native'
+import { cancelFrame, nextFrame } from './frame'
 import { textRect } from './pick'
 
 export interface Outline {

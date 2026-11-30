@@ -7,10 +7,10 @@
    its distance from the nearest side and the nearest top or bottom, so a
    resized window doesn't lose it, and the pill, its tips, the Frozen line and
    the tour open toward the middle of the screen. */
-import { enter, leave } from './anim'
-import { h, svg } from './dom'
+import { enter, leave } from './core/anim'
+import { h, svg } from './core/dom'
 import { ICONS, type IconName } from './icons'
-import { actionOf } from './router'
+import { actionOf } from './core/router'
 import { nextFrame } from './native'
 
 const SPOT_KEY = 'inspeck:pill'
@@ -57,7 +57,7 @@ export interface Toolbar {
 export function createToolbar(ui: HTMLElement): Toolbar {
   const btns = BUTTONS.map((b, i) => {
     const el = h('button', { type: 'button', class: 'btn', 'data-action': b.action, 'aria-label': b.label, 'data-tip': b.label, 'data-key': b.key },
-      svg(ICONS[b.icon], 16))
+      svg(ICONS[b.icon], 16, 1.875))
     /* Icons land one after another, starting from the circle: --i on the right, --j on the left. */
     el.style.setProperty('--i', String(BUTTONS.length - 1 - i))
     el.style.setProperty('--j', String(i))
@@ -65,7 +65,7 @@ export function createToolbar(ui: HTMLElement): Toolbar {
   })
   const row = h('div', { class: 'row' }, ...btns)
   const logo = h('button', { type: 'button', class: 'logo', 'data-action': 'open', 'aria-label': 'Open Inspeck', 'data-tip': 'Inspeck', 'data-key': 'I' },
-    svg(ICONS.inspect, 18, 1.5))
+    svg(ICONS.mark, 20, 2))
   const bar = h('div', { class: 'bar', role: 'toolbar', 'aria-label': 'Inspeck' }, logo, row)
   const tip = h('div', { class: 'tip', role: 'tooltip' })
   const status = h('div', { class: 'bar-status', role: 'status', hidden: true })

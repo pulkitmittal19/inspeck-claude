@@ -61,8 +61,11 @@ function sourceText(s: SourceAt, project?: string): string {
 
 const GroupMember = z.object({
   selector: z.string().max(1000),
+  tag: z.string().max(40).optional(),
   name: z.string().max(200).optional(),
   text: z.string().max(120).optional(),
+  /** For a member with no words: what names it (its label, alt text, icon, image file). */
+  cue: z.string().max(200).optional(),
   source: SourceAt.optional(),
 })
 export type GroupMember = z.infer<typeof GroupMember>
@@ -91,6 +94,10 @@ export const NewComment = z.object({
     within: z.string().max(300).optional(),
     /** Selector of the outermost of those buttons. */
     anchor: z.string().max(1000).optional(),
+    /** 'words': the note is on the words inside the element, not the whole element. */
+    part: z.literal('words').optional(),
+    /** For an element with no words: what names it (its label, alt text, icon, image file). */
+    cue: z.string().max(200).optional(),
   }),
   /** Document coordinates of the badge, so every page draws it in the same place. */
   at: z.object({ x: z.number(), y: z.number() }).optional(),
@@ -270,11 +277,12 @@ export function render(c: Comment): string {
     const r = c.rect
     lines.push(row('area', `${r ? `${r.w} × ${r.h} at ${r.x}, ${r.y} on the page` : 'a dragged area'}${c.group.length ? `, inside ${c.element.selector}` : ', empty space'}`))
     for (const m of c.group) {
-      lines.push(row('element', [m.name && m.name !== m.selector ? `${m.name}  (${m.selector})` : m.selector, ...(m.text ? [`"${m.text}"`] : []), ...(m.source ? [sourceText(m.source, c.project)] : [])].join(' · ')))
+      lines.push(row('element', [m.name && m.name !== m.selector ? `${m.name}  (${m.selector})` : m.selector, ...(m.text ? [`"${m.text}"`] : m.cue ? [`labelled "${m.cue}"`] : []), ...(m.source ? [sourceText(m.source, c.project)] : [])].join(' · ')))
     }
   } else {
     const where = [c.element.name && c.element.name !== c.element.selector ? `${c.element.name}  (${c.element.selector})` : c.element.selector]
-    if (c.element.text) where.push(`"${c.element.text}"`)
+    if (c.element.text) where.push(c.element.part === 'words' ? `the words "${c.element.text}"` : `"${c.element.text}"`)
+    else if (c.element.cue) where.push(`labelled "${c.element.cue}"`)
     lines.push(row('where', where.join(' · ')))
   }
   if (c.element.within) lines.push(row('inside', `${c.element.within} (closed now? open it from ${c.element.anchor ?? 'the page'})`))

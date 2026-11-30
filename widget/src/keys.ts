@@ -1,7 +1,7 @@
 /* The keys Inspeck answers to. Only one needs learning, I, which turns
  * Inspeck on and off; the rest are quicker ways to do what the pill and the
  * card already do, listed in Settings › Shortcuts. */
-import { h } from './dom'
+import { h } from './core/dom'
 
 /** I, with no modifier. On a layout without Latin letters (Cyrillic, say), the key where I would be. */
 export function isToggleKey(e: KeyboardEvent): boolean {
@@ -17,12 +17,14 @@ export const cap = (label: string, k: string) => h('kbd', { class: /^[A-Z]$/.tes
 
 interface Row {
   label: string
-  /** Keys pressed together, as [label, keyName]. */
+  /** Its keys, as [label, keyName]: either one, as with F or P and ↑ or ↓. */
   keys?: Array<[string, string]>
   /** Held down rather than pressed. */
   hold?: boolean
   /** Done with the pointer, not a key. */
   pointer?: string
+  /** Its keys are alternatives, either one: F or P. */
+  or?: boolean
 }
 
 /** One list, the key to remember first, then the quicker ways to look closer. */
@@ -32,7 +34,7 @@ export const SHORTCUTS: Row[] = [
   { label: 'CSS on hover', keys: [['C', 'c']] },
   { label: 'Measure spacing', keys: [['⇧', 'shift']], hold: true },
   { label: 'Parent or child', keys: [['↑', 'arrowup'], ['↓', 'arrowdown']] },
-  { label: 'Freeze the page', keys: [['F', 'f']] },
+  { label: 'Freeze the page', keys: [['F', 'f'], ['P', 'p']], or: true },
   { label: 'Open a menu', keys: [['Space', 'space']], hold: true },
 ]
 
@@ -40,6 +42,6 @@ export const SHORTCUTS: Row[] = [
 export function shortcutRow(r: Row): HTMLElement {
   const how = r.pointer
     ? [h('span', { class: 'sc-pointer' }, r.pointer)]
-    : [...(r.hold ? [h('span', { class: 'sc-hold' }, 'hold')] : []), ...(r.keys ?? []).map(([label, k]) => cap(label, k))]
+    : [...(r.hold ? [h('span', { class: 'sc-hold' }, 'hold')] : []), ...(r.keys ?? []).flatMap(([label, k], i) => [...(r.or && i ? [h('span', { class: 'sc-or' }, 'or')] : []), cap(label, k)])]
   return h('div', { class: 'sc-row' }, h('span', { class: 'sc-label' }, r.label), h('span', { class: 'sc-keys' }, ...how))
 }

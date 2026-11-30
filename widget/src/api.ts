@@ -10,7 +10,7 @@ export interface NoteIn {
   page: string
   /** Wait on the page until the person sends it, rather than go to Claude now. */
   held?: boolean
-  element: { selector: string; tag: string; text?: string; trail?: string[]; name?: string; within?: string; anchor?: string }
+  element: { selector: string; tag: string; text?: string; trail?: string[]; name?: string; within?: string; anchor?: string; part?: 'words'; cue?: string }
   at: { x: number; y: number }
   rect: { x: number; y: number; w: number; h: number }
   css: CssLine[]
@@ -20,7 +20,7 @@ export interface NoteIn {
   source?: SourceAt[]
 }
 
-export interface GroupMember { selector: string; name?: string; text?: string; source?: SourceAt }
+export interface GroupMember { selector: string; tag?: string; name?: string; text?: string; cue?: string; source?: SourceAt }
 
 export interface Note {
   id: string
@@ -59,7 +59,7 @@ const CANT_REACH = 'Can’t reach Inspeck. Open a Claude chat, then try again: y
    than gone, accepts a call and never answers: without a limit a note would say nothing and stay "sending" for good. */
 const CALL_LIMIT_MS = 15_000
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response
   try {
     res = await nativeFetch(`${SERVER}${path}`, {
