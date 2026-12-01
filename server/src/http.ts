@@ -38,7 +38,7 @@ export { newer }
 import { isThisMachine, NewComment, NOTE_MAX, originKey, pageKey, type Comment, type SourceAt } from './format.js'
 import { findLines, resolveSource } from './sourcemap.js'
 import { listenStream, stopListening, voiceAvailable, warmVoice } from './voice.js'
-import { CloudError, linked, rootOf, switchOff } from './cloud.js'
+import { CloudError, folderOfProject, linked, rootOf, switchOff } from './cloud.js'
 import * as requests from './requests.js'
 
 /** Settings the widget may keep, and the values each may take. */
@@ -261,7 +261,10 @@ async function route(req: IncomingMessage, res: ServerResponse, version: string,
     const page = String(q?.page ?? '')
     if (!ownSite(origin, page)) return send(res, 403, { error: 'A page can only ask about its own site' })
     const to = routeNote(page, typeof q?.tab === 'string' ? q.tab : undefined)
-    const root = rootOf(projectOf(page) ?? to.cwd ?? process.cwd())
+    const own = rootOf(projectOf(page) ?? to.cwd ?? process.cwd())
+    /* Not set up from this folder, but the page's own comment line names a project set up from another one. */
+    const named = typeof q?.project === 'string' && /^p_[\w-]{8,64}$/.test(q.project) ? folderOfProject(q.project) : null
+    const root = !linked(own) && named ? named : own
     const heard = !!to.pid && listening(to.pid)
     if (url.pathname === '/live/sites' && req.method === 'GET') {
       const l = linked(root)

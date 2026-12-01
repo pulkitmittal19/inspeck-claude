@@ -23,6 +23,8 @@ let box: HTMLElement
 /** What the page shows: the addresses switched on (and any switched off while it's open), and what it last said. */
 let state: { set: boolean; on: string[]; off: string[]; asked?: 'copy'; error?: string; busy?: string } = { set: false, on: [], off: [] }
 
+/** The project this page's own comment line names, if it has one: the setup is found by it from any folder. */
+const project = () => document.querySelector<HTMLScriptElement>('script[data-project][src*="live.js"]')?.dataset.project ?? ''
 const host = (origin: string) => origin.replace(/^https?:\/\//, '')
 
 function draw(): void {
@@ -53,7 +55,7 @@ function draw(): void {
 
 async function load(): Promise<void> {
   try {
-    const q = new URLSearchParams({ page: ctx.page, tab: ctx.tab })
+    const q = new URLSearchParams({ page: ctx.page, tab: ctx.tab, project: project() })
     const r = await ctx.call<{ set: boolean; sites: string[] }>('GET', `/live/sites?${q}`)
     state = { set: r.set, on: r.sites, off: [] }
   } catch (err) { state.error = (err as Error).message }
@@ -63,7 +65,7 @@ async function load(): Promise<void> {
 async function ask(): Promise<void> {
   state.error = undefined
   try {
-    const r = await ctx.call<{ listening: boolean }>('POST', '/live/ask', { page: ctx.page, tab: ctx.tab })
+    const r = await ctx.call<{ listening: boolean }>('POST', '/live/ask', { page: ctx.page, tab: ctx.tab, project: project() })
     if (r.listening) return ctx.close()
     state.asked = 'copy'
   } catch (err) { state.error = (err as Error).message }
@@ -75,7 +77,7 @@ async function off(origin: string): Promise<void> {
   state.error = undefined
   draw()
   try {
-    const r = await ctx.call<{ sites: string[] }>('POST', '/live/off', { page: ctx.page, origin })
+    const r = await ctx.call<{ sites: string[] }>('POST', '/live/off', { page: ctx.page, origin, project: project() })
     state.on = r.sites
     if (!state.off.includes(origin)) state.off.push(origin)
   } catch (err) { state.error = (err as Error).message }

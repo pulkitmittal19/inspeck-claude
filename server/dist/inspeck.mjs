@@ -37727,6 +37727,10 @@ function keyOf(all, cwd) {
   for (let d = root; d !== home && dirname4(d) !== d; d = dirname4(d)) if (all[d]) return d;
   return root;
 }
+function folderOfProject(project) {
+  const all = readAll();
+  return Object.keys(all).find((k) => all[k].project === project) ?? null;
+}
 function linked(cwd) {
   const all = readAll();
   return all[keyOf(all, cwd)] ?? null;
@@ -38087,7 +38091,9 @@ async function route2(req, res, version2, onNew) {
     const page = String(q?.page ?? "");
     if (!ownSite(origin, page)) return send2(res, 403, { error: "A page can only ask about its own site" });
     const to = route(page, typeof q?.tab === "string" ? q.tab : void 0);
-    const root = rootOf(projectOf(page) ?? to.cwd ?? process.cwd());
+    const own2 = rootOf(projectOf(page) ?? to.cwd ?? process.cwd());
+    const named = typeof q?.project === "string" && /^p_[\w-]{8,64}$/.test(q.project) ? folderOfProject(q.project) : null;
+    const root = !linked(own2) && named ? named : own2;
     const heard = !!to.pid && listening(to.pid);
     if (url2.pathname === "/live/sites" && req.method === "GET") {
       const l = linked(root);
@@ -38616,7 +38622,7 @@ if (process.argv[2] === "wait") {
   await runWait(process.argv.slice(3));
   process.exit(0);
 }
-var VERSION = "0.21.1";
+var VERSION = "0.21.2";
 var log = (msg) => process.stderr.write(`inspeck: ${msg}
 `);
 if (process.argv[2] === "serve") {

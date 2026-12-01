@@ -79,6 +79,13 @@ function keyOf(all: Record<string, Linked>, cwd: string): string {
 }
 
 /** This project's live comments, if they were ever set up from this machine. */
+/** The folder whose entry holds this project: a localhost page's own comment line names it, so another copy of the
+    repo, or a chat that set comments up from a folder above, still finds the setup. */
+export function folderOfProject(project: string): string | null {
+  const all = readAll()
+  return Object.keys(all).find(k => all[k].project === project) ?? null
+}
+
 export function linked(cwd: string): Linked | null {
   const all = readAll()
   return all[keyOf(all, cwd)] ?? null

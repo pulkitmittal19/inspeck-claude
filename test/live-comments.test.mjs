@@ -166,6 +166,19 @@ test('Settings › Comments on your live site: addresses as set, off at once, on
     assert.deepEqual(fromSite.json, { set: true, sites: [STAGING], listening: false })
   } finally { server.kill() }
 
+  /* Another copy of the repo (a folder with no entry): found by the project the page's own comment line names. */
+  const copy = realpathSync(mkdtempSync(join(tmpdir(), 'inspeck-copy-')))
+  const other = port + 2
+  const copyServer = spawn(process.execPath, ['-e', `require('http').createServer((q, s) => s.end('ok')).listen(${other}, '127.0.0.1')`], { cwd: copy, stdio: 'ignore' })
+  try {
+    for (let i = 0; i < 50; i++) { try { await fetch(`http://127.0.0.1:${other}/`); break } catch { await new Promise(r => setTimeout(r, 100)) } }
+    const copyPage = encodeURIComponent(`http://localhost:${other}/`)
+    const id = keyFile().project
+    assert.equal((await settings('GET', `/live/sites?page=${copyPage}`, undefined, `http://localhost:${other}`)).json.set, false, 'no line, no entry: not set up')
+    assert.deepEqual((await settings('GET', `/live/sites?page=${copyPage}&project=${id}`, undefined, `http://localhost:${other}`)).json, { set: true, sites: [STAGING], listening: false })
+    assert.equal((await settings('GET', `/live/sites?page=${copyPage}&project=p_nobodysProject1`, undefined, `http://localhost:${other}`)).json.set, false, 'a project set up nowhere here: not set up')
+  } finally { copyServer.kill(); rmSync(copy, { recursive: true, force: true }) }
+
   /* On goes to the chat: the ask waits for it, and nothing is switched on by the page. */
   const asked = await settings('POST', '/live/ask', { page }, `http://localhost:${port}`)
   assert.deepEqual(asked.json, { listening: false })
