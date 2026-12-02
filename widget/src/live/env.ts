@@ -35,6 +35,33 @@ export function pageKey(loc: Location = location): string {
   return /^#!?\//.test(loc.hash) ? path + loc.hash.replace(/[?].*$/, '') : path
 }
 
+/**
+ * Where a comment was left, on the address this page is on: its path, query and #view (one HTML file can switch
+ * views by `#name` or `?tab=`, all one page by pageKey), without a link-to-a-comment mark. Never another origin, so a
+ * reviewer on staging stays on staging.
+ */
+export function addressOf(url: string): URL {
+  const u = new URL(url, location.href)
+  const to = new URL(`${location.origin}${u.pathname}${u.search}${u.hash}`)
+  to.searchParams.delete('inspeck')
+  if (/^#inspeck=/.test(to.hash)) to.hash = ''
+  return to
+}
+
+/** A link that opens one comment: its address with ?inspeck=<id>, kept apart from the #view or #/route the app reads. */
+export function linkTo(url: string, id: string): string {
+  const u = addressOf(url)
+  u.searchParams.set('inspeck', id)
+  return u.href
+}
+
+/** The comment a link asked for (?inspeck=, or #inspeck= from older links), taken out of the address once read. */
+export function linkedComment(): string | null {
+  const q = new URLSearchParams(location.search).get('inspeck')
+  if (q) { history.replaceState(history.state, '', addressOf(location.href).href) ; return q }
+  return /[#&]inspeck=([\w-]+)/.exec(location.hash)?.[1] ?? null
+}
+
 /** This browser's own memory for the widget: its name, the button's place. Never throws (private windows). */
 const PREFIX = 'inspeck-live:'
 export const local = {

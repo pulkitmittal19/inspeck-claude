@@ -16,7 +16,7 @@ import { unionOf } from '../core/area'
 import { cancelFrame, nextFrame } from '../core/frame'
 import { cut, enter, leave, play } from '../core/anim'
 import type { Chosen } from './app'
-import { pageKey } from './env'
+import { addressOf, linkTo, pageKey } from './env'
 import { avatar, colorOf, letters, saveName } from './me'
 import type { CommentStore, LiveComment, Me, Message } from './store'
 import { ICONS, icon } from './icons'
@@ -351,7 +351,7 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
     field?.blur()
     busy(card, field, true, send)
     try {
-      const made = await store.add({ page, url: location.href, ...where, text, mentions }, me)
+      const made = await store.add({ page, url: addressOf(location.href).href, ...where, text, mentions }, me)
       busy(card, field, false, send)
       draft = null
       tagged = new Map()
@@ -494,7 +494,10 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
 
   async function copyLink(): Promise<void> {
     more.hidden = true
-    const url = `${location.origin}${location.pathname}${location.search}#inspeck=${thread}`
+    /* Its own address, #view included: the link opens where it was left, not only this page. */
+    const c = thread ? find(thread) : null
+    if (!c) return
+    const url = linkTo(c.url, c.id)
     try { await navigator.clipboard.writeText(url); say('Link copied') } catch { say(url) }
   }
 

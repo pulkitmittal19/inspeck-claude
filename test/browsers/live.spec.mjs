@@ -631,8 +631,98 @@ test.describe('comments panel', () => {
     await panel(page).locator('[data-action="p-filter"]').click()
     await shadow(page).locator('[data-action="p-scope"][data-scope="all"]').click()
     await rows(page).last().click()
-    await page.waitForURL(/changelog\.html#inspeck=c-log/)
+    await page.waitForURL(/changelog\.html/)
     await ready(page)
     await expect(shadow(page).locator('.card.thread .msg p')).toHaveText(['Add a screenshot here?'])
+    await expect(page).toHaveURL(/changelog\.html$/)
+  })
+})
+
+/* ---------- one page, many views: kept after # or in the query (like an app in one HTML file) ---------- */
+
+test.describe('views kept in the address', () => {
+  /* Two views, A and B. Like many single-file apps, it reads the view from #name (or ?tab=) and follows popstate. */
+  const VIEWS = `<!doctype html><html><body style="font:16px system-ui;margin:40px">
+<section id="va"><h1>View A</h1><button id="ba">Alpha button</button></section>
+<section id="vb"><h1>View B</h1><button id="bb">Beta button</button></section>
+<script>function show(){ const v = location.hash.slice(1) || new URLSearchParams(location.search).get('tab') || 'a'; va.hidden = v !== 'a'; vb.hidden = v !== 'b' }
+addEventListener('popstate', show); show()</script>
+<script src="../public/live.js" data-project="dev" data-store="memory" data-dev async></script></body></html>`
+  const onB = (extra = {}) => seeded({ id: 'c-b', url: `${SITE}/dev/northstar.html#b`, element: { selector: '#bb', tag: 'button', text: 'Beta button' },
+    messages: [{ ...seeded().messages[0], text: 'Beta needs a clearer label.' }], ...extra })
+  const onA = seeded({ id: 'c-a', url: `${SITE}/dev/northstar.html`, element: { selector: '#ba', tag: 'button', text: 'Alpha button' },
+    messages: [{ ...seeded().messages[0], id: 'm-a', text: 'Alpha is fine.' }] })
+  test.beforeEach(async ({ page }) => {
+    await site(page, VIEWS)
+    /* What ⋯ › Copy link would put on the clipboard. */
+    await page.addInitScript(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.__copied = t } } }) })
+  })
+
+  test('a comment on another #view: opening it switches to that view in place, and its pin shows', async ({ page }) => {
+    await seed(page, [onA, onB()])
+    await page.goto(`${SITE}/dev/northstar.html`); await ready(page)
+    await page.keyboard.press('c')
+    const pin = id => shadow(page).locator(`.pin[data-id="${id}"]`)
+    await expect(pin('c-a')).toBeVisible()
+    await expect(pin('c-b')).toBeHidden()
+    await shadow(page).locator('[data-action="inbox"]').click()
+    const panelEl = shadow(page).locator('.panel')
+    await expect(panelEl.locator('.p-sub + .p-row')).toHaveAttribute('data-id', 'c-b')
+    await panelEl.locator('.p-row[data-id="c-b"]').click()
+    await expect(page).toHaveURL(`${SITE}/dev/northstar.html#b`)
+    await expect(page.locator('#vb')).toBeVisible()
+    await expect(pin('c-b')).toBeVisible()
+    await expect(pin('c-a')).toBeHidden()
+    await expect(panelEl.locator('.slot .msg p')).toHaveText(['Beta needs a clearer label.'])
+    /* A comment already on screen never moves the page. */
+    await panelEl.locator('[data-action="p-back"]').click()
+    await panelEl.locator('.p-row[data-id="c-b"]').click()
+    await expect(page).toHaveURL(`${SITE}/dev/northstar.html#b`)
+    /* Back in the browser returns to where you were. */
+    await page.goBack()
+    await expect(page.locator('#va')).toBeVisible()
+  })
+
+  test('a link to a comment keeps its #view; opening it shows that view, the thread, and a clean address', async ({ page }) => {
+    await seed(page, [onA, onB({ url: 'https://staging.northstar.example/dev/northstar.html#b' })])
+    await page.goto(`${SITE}/dev/northstar.html#b`); await ready(page)
+    await page.keyboard.press('c')
+    await shadow(page).locator('.pin[data-id="c-b"]').click()
+    await shadow(page).locator('.card.thread [data-action="more"]').click()
+    await shadow(page).locator('.menu.compact [data-action="copy"]').click()
+    /* On this address, not the one it was left on: a reviewer on one address is never sent to another. */
+    const link = await page.evaluate(() => window.__copied)
+    expect(link).toBe(`${SITE}/dev/northstar.html?inspeck=c-b#b`)
+    await page.goto(`${SITE}/dev/northstar.html`); await ready(page)
+    await page.goto(link); await ready(page)
+    await expect(page.locator('#vb')).toBeVisible()
+    await expect(shadow(page).locator('.card.thread .msg p')).toHaveText(['Beta needs a clearer label.'])
+    await expect(page).toHaveURL(`${SITE}/dev/northstar.html#b`)
+    /* Links made before keep working (opened fresh, as a shared link is). */
+    await page.goto(`${SITE}/dev/changelog.html`); await ready(page)
+    await page.goto(`${SITE}/dev/northstar.html#inspeck=c-a`); await ready(page)
+    await expect(shadow(page).locator('.card.thread .msg p')).toHaveText(['Alpha is fine.'])
+  })
+
+  test('a view kept in the query (?tab=) opens by loading its address, then its thread', async ({ page }) => {
+    await seed(page, [onA, onB({ url: `${SITE}/dev/northstar.html?tab=b` })])
+    await page.goto(`${SITE}/dev/northstar.html?tab=a`); await ready(page)
+    await page.keyboard.press('c')
+    await shadow(page).locator('[data-action="inbox"]').click()
+    await shadow(page).locator('.panel .p-row[data-id="c-b"]').click()
+    await page.waitForURL(`${SITE}/dev/northstar.html?tab=b`); await ready(page)
+    await expect(page.locator('#vb')).toBeVisible()
+    await expect(shadow(page).locator('.card.thread .msg p')).toHaveText(['Beta needs a clearer label.'])
+  })
+
+  test('a view with no address of its own: the thread still opens in the panel, and the page stays put', async ({ page }) => {
+    await seed(page, [onA, onB({ url: `${SITE}/dev/northstar.html` })])
+    await page.goto(`${SITE}/dev/northstar.html`); await ready(page)
+    await page.keyboard.press('c')
+    await shadow(page).locator('[data-action="inbox"]').click()
+    await shadow(page).locator('.panel .p-row[data-id="c-b"]').click()
+    await expect(shadow(page).locator('.panel .slot .msg p')).toHaveText(['Beta needs a clearer label.'])
+    await expect(page).toHaveURL(`${SITE}/dev/northstar.html`)
+    await expect(shadow(page).locator('.pin[data-id="c-b"]')).toBeHidden()
   })
 })

@@ -7,7 +7,7 @@ import { append, clear, h, queryDeep } from '../core/dom'
 import { actionOf } from '../core/router'
 import { enter, leave } from '../core/anim'
 import { replies, type Comments } from './comments'
-import { local } from './env'
+import { addressOf, linkTo, local } from './env'
 import { avatar, saveName } from './me'
 import type { LiveComment, Me } from './store'
 import { ICONS, icon } from './icons'
@@ -122,15 +122,37 @@ export function createPanel(ui: HTMLElement, comments: Comments, me: Me, onToggl
   function openThread(id: string): void {
     const c = comments.all.find(x => x.id === id)
     if (!c) return
-    /* On another page: go there, and its thread opens (the same link ⋯ › Copy link makes). */
-    if (c.page !== comments.page) { location.href = `${c.url.replace(/#.*$/, '')}#inspeck=${id}`; return }
+    if (away(c) || c.page !== comments.page) { if (goTo(c)) return }
     if (!comments.showIn(id, slot)) return
     const from = showing ? null : home
     showing = id
     drawNav()
     if (from) slide(from, view, 'forward')
-    const el = queryDeep(c.element.selector)
-    el?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    reveal(c)
+  }
+
+  /**
+   * To where a comment was left, when it isn't on screen here: another page, or this page in another view. A view
+   * kept after `#` is switched to in place (the app follows its address, Back returns); anything else loads, and the
+   * link's ?inspeck= opens the thread there. True when the page is going. Never another site, never a reload of this one.
+   */
+  function goTo(c: LiveComment): boolean {
+    const to = addressOf(c.url), now = addressOf(location.href)
+    const path = (p: string) => p.replace(/\/+$/, '') || '/'
+    if (path(to.pathname) !== path(now.pathname) || to.search !== now.search || c.page !== comments.page) {
+      location.href = linkTo(c.url, c.id)
+      return true
+    }
+    if (to.hash !== now.hash) {
+      location.hash = to.hash
+      /* The app draws the view after the address changes: then bring the element into view. */
+      addEventListener('hashchange', () => requestAnimationFrame(() => reveal(c)), { once: true })
+    }
+    return false
+  }
+
+  function reveal(c: LiveComment): void {
+    queryDeep(c.element.selector)?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   }
 
   function drawNav(): void {
@@ -191,11 +213,11 @@ export function createPanel(ui: HTMLElement, comments: Comments, me: Me, onToggl
     if (items.length < 2) return true
     const i = items.findIndex(c => c.id === showing)
     const next = items[(i + dir + items.length) % items.length]
-    if (next.page !== comments.page) { openThread(next.id); return true }
+    if (away(next) || next.page !== comments.page) { if (goTo(next)) return true }
     if (!comments.showIn(next.id, slot)) return true
     showing = next.id
     drawNav()
-    queryDeep(next.element.selector)?.scrollIntoView({ block: 'center' })
+    reveal(next)
     return true
   }
 

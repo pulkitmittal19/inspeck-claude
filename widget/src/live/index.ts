@@ -2,7 +2,7 @@
  * machine, where the notes widget is), once per page, and under its own name so it never meets the notes widget's. */
 import { LiveApp } from './app'
 import { cloudStore } from './cloud'
-import { allowedHere, API, PROJECT, STORE, VERSION } from './env'
+import { allowedHere, API, linkedComment, PROJECT, STORE, VERSION } from './env'
 import { loadMe } from './me'
 import { type CommentStore, memoryStore } from './store'
 
@@ -28,7 +28,7 @@ async function boot(): Promise<void> {
   const app = new LiveApp(store, loadMe())
   window.__INSPECK_LIVE__ = { version: VERSION, app }
   /* A link to one comment (⋯ › Copy link): open Inspeck on its thread. */
-  const linked = /[#&]inspeck=([\w-]+)/.exec(location.hash)?.[1]
+  const linked = linkedComment()
   if (linked) { app.setOpen(true); app.comments.show(linked) }
 }
 
