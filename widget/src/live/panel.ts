@@ -3,7 +3,7 @@
  * ↑ ↓ to the next one. Your name lives behind your avatar in the header. The panel moves by its header and
  * stays where you leave it. Like the rest of the widget, it never listens on its own elements: the app hands it
  * each event (`handle`). */
-import { append, clear, h, queryDeep } from '../core/dom'
+import { append, clear, h } from '../core/dom'
 import { actionOf } from '../core/router'
 import { enter, leave } from '../core/anim'
 import { replies, type Comments } from './comments'
@@ -128,13 +128,14 @@ export function createPanel(ui: HTMLElement, comments: Comments, me: Me, onToggl
     showing = id
     drawNav()
     if (from) slide(from, view, 'forward')
-    reveal(c)
   }
 
   /**
    * To where a comment was left, when it isn't on screen here: another page, or this page in another view. A view
-   * kept after `#` is switched to in place (the app follows its address, Back returns); anything else loads, and the
-   * link's ?inspeck= opens the thread there. True when the page is going. Never another site, never a reload of this one.
+   * kept after `#` is switched to in place (Back returns); some apps read their address only when the page loads,
+   * so if it isn't on screen a second later, that address loads. Anything else loads straight away, and the link's
+   * ?inspeck= opens the thread there. True when the page is going. Never another site. (Bringing it into view, once
+   * it's drawn, is the thread's own: see followThread in comments.)
    */
   function goTo(c: LiveComment): boolean {
     const to = addressOf(c.url), now = addressOf(location.href)
@@ -145,14 +146,19 @@ export function createPanel(ui: HTMLElement, comments: Comments, me: Me, onToggl
     }
     if (to.hash !== now.hash) {
       location.hash = to.hash
-      /* The app draws the view after the address changes: then bring the element into view. */
-      addEventListener('hashchange', () => requestAnimationFrame(() => reveal(c)), { once: true })
+      /* A second, and at least 30 frames: on a busy machine the app takes longer to draw, and so does this wait. */
+      const since = performance.now()
+      let frames = 0
+      const check = () => {
+        /* Moved on (another thread, the list, closed), or it's here: nothing more to do. Words being written in
+           its reply box stay: a load would lose them. */
+        if (showing !== c.id || comments.onScreen(c.id) || slot.querySelector('textarea')?.value.trim()) return
+        if (++frames < 30 || performance.now() - since < 1000) requestAnimationFrame(check)
+        else location.href = linkTo(c.url, c.id)
+      }
+      requestAnimationFrame(check)
     }
     return false
-  }
-
-  function reveal(c: LiveComment): void {
-    queryDeep(c.element.selector)?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   }
 
   function drawNav(): void {
@@ -217,7 +223,6 @@ export function createPanel(ui: HTMLElement, comments: Comments, me: Me, onToggl
     if (!comments.showIn(next.id, slot)) return true
     showing = next.id
     drawNav()
-    reveal(next)
     return true
   }
 

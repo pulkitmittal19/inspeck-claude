@@ -7,12 +7,13 @@
  * the outermost of those buttons, and Claude is told how to open it again.
  */
 import { selectorFor } from './selector'
-import { visibleText } from './dom'
 
 const LAYER = [
   '[role=menu]', '[role=listbox]', '[role=dialog]', '[role=alertdialog]', '[role=tooltip]', '[role=tree]', '[role=grid]',
   '[popover]', 'dialog', '[data-radix-popper-content-wrapper]', '[data-floating-ui-portal]', '[data-headlessui-portal]',
 ].join(',')
+/** The layers that pop up from a button, as opposed to a grid or a tree that's simply part of the page. */
+const POPUP = '[role=menu],[role=listbox],[role=dialog],[role=alertdialog],[role=tooltip],[popover],dialog'
 
 /** The button that opens a layer: outside it. (A dialog is often labelled by its own title, inside it: that
     names the dialog, it doesn't open it.) */
@@ -31,13 +32,21 @@ function triggerOf(layer: Element): Element | null {
   }
   /* A portal wrapper around the real layer (Radix): ask its first child. */
   const inner = layer.querySelector(':scope > [role=menu], :scope > [role=listbox], :scope > [role=dialog]')
-  return inner && inner !== layer ? triggerOf(inner) : null
+  const t = inner && inner !== layer ? triggerOf(inner) : null
+  if (t) return t
+  /* Linked to nothing (a menu named only by aria-label): the one button on the page marked as having its popup open. */
+  if (!layer.matches(POPUP)) return null
+  const open = Array.from(document.querySelectorAll('[aria-expanded="true"][aria-haspopup]:not([aria-haspopup="false"])')).filter(b => !layer.contains(b))
+  return open.length === 1 ? open[0] : null
 }
 
 export function nameOf(el: Element): string {
   const label = el.getAttribute('aria-label')
   if (label) return label.trim()
-  const text = visibleText(el, true)
+  /* Its first line of words, passing over first lines of a few letters (avatars' initials, an icon's glyph): a
+     button showing "OR LR" over "2 duplicate contacts found" is the second. */
+  const lines = ((el as HTMLElement).innerText ?? el.textContent ?? '').split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean)
+  const text = lines.find(l => l.length > 3) ?? lines.join(' ')
   return (text || el.tagName.toLowerCase()).slice(0, 40)
 }
 
@@ -52,7 +61,8 @@ export function openPathOf(el: Element): OpenPath | null {
   const triggers: Element[] = []
   /* Each layer once: links between them can go round in a circle (a button inside the menu it opens). */
   const seen = new Set<Element>()
-  for (let cur: Element | null = el.parentElement?.closest(LAYER) ?? null; cur && !seen.has(cur) && seen.size < 12; cur = cur.parentElement?.closest(LAYER) ?? null) {
+  /* The element itself may be the layer (a note on a whole menu): it's inside it as much as its items are. */
+  for (let cur: Element | null = el.closest(LAYER); cur && !seen.has(cur) && seen.size < 12; cur = cur.parentElement?.closest(LAYER) ?? null) {
     seen.add(cur)
     const t = triggerOf(cur)
     if (!t) continue

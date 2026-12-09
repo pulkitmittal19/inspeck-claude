@@ -148,6 +148,7 @@ test('a dialog labelled by its own title (Radix, and any accessible dialog) is n
       getAttribute: k => attrs[k] ?? null,
       contains: o => { for (let x = o; x; x = x.parentElement) if (x === n) return true; return false },
       querySelector: () => null,
+      matches: sel => !!attrs.role && sel.includes(`[role=${attrs.role}]`),
       closest: sel => { for (let x = n; x; x = x.parentElement) if (x.layer && sel.includes('[role=dialog]')) return x; return null },
       innerText: attrs.text ?? '',
     }
@@ -159,7 +160,12 @@ test('a dialog labelled by its own title (Radix, and any accessible dialog) is n
   const dialog = Object.assign(node('div', { role: 'dialog', 'aria-labelledby': 'title' }, body), { layer: true })
   node('h2', { id: 'title', text: 'Edit profile' }, dialog)
   const field = node('p', {}, dialog)
-  globalThis.document = { querySelector: () => null, getElementById: id => byId[id] ?? null }
+  let open = []
+  globalThis.document = { querySelector: () => null, querySelectorAll: () => open, getElementById: id => byId[id] ?? null }
   globalThis.CSS = { escape: s => s }
   assert.equal(openPathOf(field), null, 'the dialog’s own title doesn’t open it')
+  /* Two buttons marked as having their popup open: no guessing which opens it. (One is the opener: the browser
+     tests, "every way an app keeps a screen", where a whole selector can be made.) */
+  open = [node('button', { text: 'Edit' }, body), node('button', { text: 'More' }, body)]
+  assert.equal(openPathOf(field), null, 'two marked open: no guess')
 })

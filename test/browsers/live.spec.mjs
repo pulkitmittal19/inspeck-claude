@@ -668,9 +668,11 @@ addEventListener('popstate', show); show()</script>
     await shadow(page).locator('[data-action="inbox"]').click()
     const panelEl = shadow(page).locator('.panel')
     await expect(panelEl.locator('.p-sub + .p-row')).toHaveAttribute('data-id', 'c-b')
+    await page.evaluate(() => { window.__samePage = true })
     await panelEl.locator('.p-row[data-id="c-b"]').click()
     await expect(page).toHaveURL(`${SITE}/dev/northstar.html#b`)
     await expect(page.locator('#vb')).toBeVisible()
+    expect(await page.evaluate(() => window.__samePage), 'switched in place, not loaded').toBe(true)
     await expect(pin('c-b')).toBeVisible()
     await expect(pin('c-a')).toBeHidden()
     await expect(panelEl.locator('.slot .msg p')).toHaveText(['Beta needs a clearer label.'])
@@ -724,5 +726,142 @@ addEventListener('popstate', show); show()</script>
     await expect(shadow(page).locator('.panel .slot .msg p')).toHaveText(['Beta needs a clearer label.'])
     await expect(page).toHaveURL(`${SITE}/dev/northstar.html`)
     await expect(shadow(page).locator('.pin[data-id="c-b"]')).toBeHidden()
+    /* Nothing can take you there: the thread says what it's on. */
+    await expect(shadow(page).locator('.panel .slot .where')).toHaveText('Not on screen right now · on “Beta button”')
+    /* Drawn again (the app switched views itself): the line goes. */
+    await page.evaluate(() => { va.hidden = true; vb.hidden = false })
+    await expect(shadow(page).locator('.panel .slot .where')).toBeHidden()
+  })
+})
+
+/* ---------- every way an app keeps a screen: one pretend app, each case ---------- */
+
+test.describe('every way an app keeps a screen', () => {
+  /** A pretend app in one HTML file. `follows`: it redraws when its address changes; otherwise it reads its address
+      only when the page loads (contacts-jc's contact details do). `late`: part of it is drawn after the page loads. */
+  const APP = ({ follows = true, late = false } = {}) => `<!doctype html><html><body style="font:16px system-ui;margin:40px">
+<section id="va"><h1>View A</h1><button id="ba">Alpha button</button>
+  <div id="area" style="height:120px;overflow:auto;border:1px solid #ccc;margin-top:24px">${Array.from({ length: 12 }, (_, i) => `<p id="row-${i + 1}" style="margin:0;height:40px">Row number ${i + 1}</p>`).join('')}</div>
+  <button id="far" style="display:block;margin-top:1600px">Far down the page</button></section>
+<section id="vb"><h1>View B</h1><button id="bb">Beta button</button>
+  <button id="menu-btn" aria-haspopup="menu" aria-expanded="false">2 duplicates found</button></section>
+<section id="vd"><h1>Detail</h1><button id="db">Detail button</button></section>
+<script>
+function show() { const v = location.hash.slice(1) || new URLSearchParams(location.search).get('tab') || 'a'
+  va.hidden = v !== 'a'; vb.hidden = v !== 'b'; vd.hidden = v !== 'b/detail' }
+${follows ? "addEventListener('popstate', show)" : ''}
+show()
+${late ? "setTimeout(() => va.insertAdjacentHTML('beforeend', '<button id=\"late\" style=\"display:block;margin-top:1400px\">Drawn late</button>'), 600)" : ''}
+/* A menu as many apps draw it: put on the page when opened, taken off when closed, named only by aria-label. */
+document.getElementById('menu-btn').addEventListener('click', e => {
+  const b = e.currentTarget, open = b.getAttribute('aria-expanded') === 'true'
+  b.setAttribute('aria-expanded', String(!open))
+  if (open) document.querySelector('[role=menu]')?.remove()
+  else document.body.insertAdjacentHTML('beforeend', '<div role="menu" aria-label="Matching contacts" style="position:fixed;top:220px;left:320px;background:#fff;border:1px solid #ccc;padding:8px"><div role="menuitem">Rhonda Rhodes, added by Daniel Kim</div><div role="menuitem">R. Rhodes, added by Priya Shah</div></div>')
+})
+</script>
+<script src="../public/live.js" data-project="dev" data-store="memory" data-dev async></script></body></html>`
+  const URL0 = `${SITE}/dev/northstar.html`
+  const on = (id, selector, tag, text, hash = '', extra = {}) => seeded({ id, url: `${URL0}${hash}`, element: { selector, tag, text },
+    messages: [{ ...seeded().messages[0], id: `m-${id}`, text: `About ${text}.` }], ...extra })
+  const pin = (page, id) => shadow(page).locator(`.pin[data-id="${id}"]`)
+  const openRow = async (page, id) => {
+    await shadow(page).locator('[data-action="inbox"]').click()
+    await shadow(page).locator(`.panel .p-row[data-id="${id}"]`).click()
+  }
+
+  test('a view the app reads only when the page loads: switching in place does nothing, so its address loads and the thread opens on it', async ({ page }) => {
+    await site(page, APP({ follows: false }))
+    await seed(page, [on('c-a', '#ba', 'button', 'Alpha button'), on('c-d', '#db', 'button', 'Detail button', '#b/detail')])
+    await page.goto(URL0); await ready(page)
+    await page.keyboard.press('c')
+    await openRow(page, 'c-d')
+    await expect(page.locator('#db')).toBeVisible({ timeout: 8000 })
+    await ready(page)
+    await expect(shadow(page).locator('.card.thread .msg p')).toHaveText(['About Detail button.'])
+    await expect(pin(page, 'c-d')).toBeVisible()
+    await expect(page).toHaveURL(`${URL0}#b/detail`)
+  })
+
+  test('in a menu linked to nothing: the comment knows the button marked open; with the menu closed its pin waits there', async ({ page }) => {
+    await site(page, APP())
+    await page.addInitScript(() => localStorage.setItem('inspeck-live:me', JSON.stringify({ id: 'me-1', secret: 's', name: 'Rahul' })))
+    await page.goto(`${URL0}#b`); await ready(page)
+    await page.locator('#menu-btn').click()
+    await expect(page.locator('body > [role=menu]')).toBeVisible()
+    await page.keyboard.press('c')
+    /* On the whole menu, as Mayank's comment on contacts-jc was. */
+    await choose(page, 'body > [role=menu]')
+    await page.keyboard.type('Limit this list?')
+    await page.keyboard.press('Enter')
+    await expect.poll(async () => (await comments(page)).length).toBe(1)
+    const [c] = await comments(page)
+    expect(c.element.within).toBe('2 duplicates found')
+    expect(c.element.anchor).toBe('#menu-btn')
+    /* The menu closed (it leaves the page): the pin is on its button. */
+    await page.evaluate(() => window.__INSPECK_LIVE__.app.setOpen(false))
+    await page.locator('#menu-btn').click()
+    await expect(page.locator('body > [role=menu]')).toHaveCount(0)
+    await page.evaluate(() => window.__INSPECK_LIVE__.app.setOpen(true))
+    await expect(pin(page, c.id)).toBeVisible()
+    const near = await page.evaluate(id => {
+      const b = document.getElementById('menu-btn').getBoundingClientRect()
+      const p = document.querySelector('inspeck-live').shadowRoot.querySelector(`.pin[data-id="${id}"]`).getBoundingClientRect()
+      const x = p.left + p.width / 2, y = p.top + p.height / 2
+      return x >= b.left && x <= b.right + 12 && y >= b.top - 14 && y <= b.bottom
+    }, c.id)
+    expect(near, 'the pin sits on the menu button').toBe(true)
+    /* Another view: no pin. Opening it from the panel goes back to view B, the pin on the button again. */
+    await page.evaluate(() => { location.hash = 'a' })
+    await expect(pin(page, c.id)).toBeHidden()
+    await openRow(page, c.id)
+    await expect(page).toHaveURL(`${URL0}#b`)
+    await expect(pin(page, c.id)).toBeVisible()
+    await expect(shadow(page).locator('.panel .slot .where')).toBeHidden()
+  })
+
+  test('a menu nothing points to, closed: the thread says what it is inside', async ({ page }) => {
+    await site(page, APP())
+    await seed(page, [on('c-m', 'body > div', 'div', 'Rhonda Rhodes, added by Daniel Kim R. Rhodes, added by Priya Shah', '#b', { element: { selector: 'body > div', tag: 'div', text: 'Rhonda Rhodes, added by Daniel Kim R. Rhodes, added by Priya Shah', within: 'Some other button', anchor: '#nowhere' } })])
+    await page.goto(`${URL0}#b`); await ready(page)
+    await page.keyboard.press('c')
+    await openRow(page, 'c-m')
+    await expect(shadow(page).locator('.panel .slot .where')).toHaveText('Not on screen right now · inside “Some other button”')
+  })
+
+  test('far down the page, from a link: the page scrolls to it and the thread opens beside it', async ({ page }) => {
+    await site(page, APP())
+    await seed(page, [on('c-far', '#far', 'button', 'Far down the page')])
+    await page.goto(`${URL0}?inspeck=c-far`); await ready(page)
+    await expect(shadow(page).locator('.card.thread .msg p')).toHaveText(['About Far down the page.'])
+    await expect(page.locator('#far')).toBeInViewport()
+    await expect(pin(page, 'c-far')).toBeInViewport()
+  })
+
+  test('drawn late, after the page loads: the moment it appears, the page scrolls to it', async ({ page }) => {
+    await site(page, APP({ late: true }))
+    await seed(page, [on('c-late', '#late', 'button', 'Drawn late')])
+    await page.goto(`${URL0}?inspeck=c-late`); await ready(page)
+    await expect(page.locator('#late')).toBeInViewport({ timeout: 5000 })
+    await expect(pin(page, 'c-late')).toBeVisible()
+  })
+
+  test('in a scroll area of its own: no pin while scrolled out of sight, back when scrolled in; the panel scrolls it into view', async ({ page }) => {
+    await site(page, APP())
+    await seed(page, [on('c-row', '#row-12', 'p', 'Row number 12')])
+    await page.goto(URL0); await ready(page)
+    await page.keyboard.press('c')
+    /* Row 12 is below the area's edge: drawn, but out of sight. */
+    await expect(pin(page, 'c-row')).toBeHidden()
+    await page.evaluate(() => { document.getElementById('area').scrollTop = 400 })
+    await expect(pin(page, 'c-row')).toBeVisible()
+    await page.evaluate(() => { document.getElementById('area').scrollTop = 0 })
+    await expect(pin(page, 'c-row')).toBeHidden()
+    /* Still on this screen: the panel doesn't list it apart, and opening it scrolls the area to it. */
+    await shadow(page).locator('[data-action="inbox"]').click()
+    await expect(shadow(page).locator('.panel .p-sub')).toHaveCount(0)
+    await shadow(page).locator('.panel .p-row[data-id="c-row"]').click()
+    await expect(pin(page, 'c-row')).toBeVisible()
+    await expect(page).toHaveURL(URL0)
   })
 })

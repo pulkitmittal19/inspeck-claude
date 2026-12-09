@@ -160,6 +160,8 @@ export const CSS = `
 .step2 .foot .pill.gh { margin-left: -12px; }
 
 /* A thread: name and time on one line, the words under, lined up with the name; then one reply field. */
+/* A thread whose element isn't drawn here (another view, a closed menu): what it's on, in grey above it. */
+.where { margin: 0 0 8px; font-size: 12px; line-height: 16px; color: var(--k-t3); overflow-wrap: anywhere; }
 .msgs { max-height: 320px; overflow: auto; margin: -4px -12px; padding: 4px 12px; overscroll-behavior: contain; }
 .msg { display: flex; gap: 8px; align-items: flex-start; }
 .msg + .msg { margin-top: 12px; }

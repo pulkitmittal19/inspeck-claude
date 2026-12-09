@@ -9,9 +9,10 @@
  *
  * The router stops every event inside the widget at the window, so nothing here listens on its own elements:
  * the app hands each event to `handle`. */
-import { append, clear, h, queryDeep } from '../core/dom'
+import { append, clear, h, parentAcross, queryDeep } from '../core/dom'
 import { actionOf } from '../core/router'
-import { anchorOf, byWords, concealed, same } from '../core/refind'
+import { anchorOf, byWords, same } from '../core/refind'
+import { nameOf as buttonName } from '../core/transient'
 import { unionOf } from '../core/area'
 import { cancelFrame, nextFrame } from '../core/frame'
 import { cut, enter, leave, play } from '../core/anim'
@@ -94,6 +95,9 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
   /** A reply written before you've given a name: it waits while the name is asked, in the reply's place. */
   let asking: { text: string; name: string } | null = null
   let thread: string | null = null
+  /** The open thread's element is still to be brought into view (see followThread), and when the thread opened. */
+  let toReveal = false
+  let openedAt = 0
   /** Where the thread shows: the card beside its pin, or a slot in the comments panel. */
   let box: HTMLElement = card
   let menu: { field: HTMLTextAreaElement; items: Array<{ id: string; name: string }>; i: number } | null = null
@@ -140,23 +144,56 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
     return el
   }
 
-  /** Where a comment's pin goes now (viewport), and whether its element is there. */
-  function placeOf(c: LiveComment): { x: number; y: number; found: boolean } {
+  /** Where a comment's pin goes now (viewport), whether its element is drawn here, and the element the pin is on. */
+  function placeOf(c: LiveComment): { x: number; y: number; found: boolean; el?: Element } {
     if (c.group) {
       const members = c.group.map(m => { const e = queryDeep(m.selector); return e && same(m, e) ? e : null }).filter((e): e is Element => !!e)
       const box = unionOf(members)
-      if (box) return { x: box.right, y: box.top, found: true }
+      if (box) return { x: box.right, y: box.top, found: true, el: members[0] }
     } else {
       const el = elementOf(c)
       if (el) {
         const a = anchorOf(el)
-        if (a.visible) return { x: a.x, y: a.y, found: true }
-        /* In a menu that's closed now: on the button that opens it. */
-        const opener = c.element.anchor ? queryDeep(c.element.anchor) : null
-        if (opener && !concealed(opener)) { const o = anchorOf(opener); return { x: o.x, y: o.y, found: true } }
+        if (a.visible) return { x: a.x, y: a.y, found: true, el }
       }
+      /* In a menu that's closed now (most take it off the page): on the button that opens it, if that's the same
+         button (its name as recorded), drawn here. */
+      const opener = c.element.anchor ? queryDeep(c.element.anchor) : null
+      const o = opener && anchorOf(opener)
+      if (o?.visible && buttonName(opener!) === c.element.within?.split(' › ')[0]) return { x: o.x, y: o.y, found: true, el: opener! }
     }
     return { x: c.at.x - scrollX, y: c.at.y - scrollY, found: false }
+  }
+
+  /** The boxes that cut off what's inside them, around an element (a table's own scroll area, a card with overflow
+      hidden), nearest first. Kept per element: they don't change as the page scrolls. */
+  const clipsOf = (() => {
+    let kept = new WeakMap<Element, Element[]>()
+    /* A new width can change which boxes scroll (a phone layout): look again. */
+    addEventListener('resize', () => { kept = new WeakMap() })
+    return (el: Element): Element[] => {
+      let list = kept.get(el)
+      if (!list) {
+        list = []
+        for (let a = parentAcross(el); a && a !== document.body && a !== document.documentElement; a = parentAcross(a)) {
+          const s = getComputedStyle(a)
+          if (s.overflowX !== 'visible' || s.overflowY !== 'visible') list.push(a)
+          /* Fixed on the screen: nothing around it cuts it off. */
+          if (s.position === 'fixed') break
+        }
+        kept.set(el, list)
+      }
+      return list
+    }
+  })()
+
+  /** The spot can be seen: inside every box that cuts off its element (2px of give for an element flush with one). */
+  function inSight(el: Element, x: number, y: number): boolean {
+    for (const a of clipsOf(el)) {
+      const r = a.getBoundingClientRect()
+      if (x < r.left - 2 || x > r.right + 2 || y < r.top - 2 || y > r.bottom + 2) return false
+    }
+    return true
   }
 
   /* ---------- pins ---------- */
@@ -186,16 +223,35 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
       const c = find(p.dataset.id!)
       if (!c) continue
       const at = placeOf(c)
-      /* Centred on the spot: the element's top-right corner. Not on screen (another view, or gone): no pin. */
+      /* Centred on the spot: the element's top-right corner. Not on screen (another view, or gone): no pin. Scrolled
+         out of its own scroll area (a table's), none either, rather than one over whatever is there. */
       p.style.translate = `${Math.round(at.x - 12)}px ${Math.round(at.y - 12)}px`
-      p.hidden = !at.found
+      p.hidden = !at.found || !inSight(at.el!, at.x, at.y)
       if (at.found) seen += c.id + ' '
       p.classList.toggle('on', thread === c.id)
     }
     /* The page switched views: the panel's order follows. */
     if (seen !== onScreenNow) { onScreenNow = seen; hooks.listed() }
+    if (thread) followThread()
     if (!card.hidden && box === card) placeCard()
     if (visible) raf = nextFrame(frame)
+  }
+
+  /** The open thread's element: brought into view the first time it's drawn (after a link, a switch of view, or
+      a page that draws it late), and while it isn't drawn here, the thread says what it's on. */
+  function followThread(): void {
+    const c = find(thread!)
+    if (!c) return
+    const at = placeOf(c)
+    if (at.found && toReveal) {
+      toReveal = false
+      const seen = at.x >= 0 && at.x <= innerWidth && at.y >= 0 && at.y <= innerHeight && inSight(at.el!, at.x, at.y)
+      if (!seen) at.el!.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    }
+    /* Not straight away: switching to its view, or a page drawing late, takes a moment. */
+    const where = box.querySelector<HTMLElement>('.where')
+    const hide = at.found || performance.now() - openedAt < 700
+    if (where && where.hidden !== hide) where.hidden = hide
   }
   const start = () => { if (!raf && visible) raf = nextFrame(frame) }
   const stop = () => { if (raf) cancelFrame(raf); raf = 0 }
@@ -212,7 +268,7 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
       const c = thread ? find(thread) : null
       if (!c) return
       const at = placeOf(c); x = at.x; y = at.y
-      const r = at.found && !c.group ? elementOf(c)?.getBoundingClientRect() : null
+      const r = at.found && !c.group ? at.el?.getBoundingClientRect() : null
       bottom = r ? Math.max(y + 12, r.bottom) : y + 12
       start = r ? r.left : x
     }
@@ -379,9 +435,19 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
     box.className = slot ? 'slot thread' : 'card thread'
     box.removeAttribute('data-unsent')
     asking = null
-    append(box, [h('div', { class: 'msgs' }), c.status === 'open' ? replyArea() : null])
+    append(box, [h('p', { class: 'where', hidden: true }, whereOf(c)), h('div', { class: 'msgs' }), c.status === 'open' ? replyArea() : null])
+    toReveal = true
+    openedAt = performance.now()
     drawMessages()
     if (slot) { hooks.changed(); start() } else { open(); play(card, 'data-pop', 180) }
+  }
+
+  /** What a comment is on, for when it can't be shown here: the menu it's inside, or its words. */
+  function whereOf(c: LiveComment): string {
+    const e = c.element
+    const words = (t: string) => `“${t.length > 48 ? `${t.slice(0, 48).trimEnd()}…` : t}”`
+    const on = e.within ? `inside ${words(e.within)}` : c.group ? `on ${c.group.length} elements` : e.text ? `on ${words(e.text)}` : e.cue ? `on ${words(e.cue)}` : ''
+    return on ? `Not on screen right now · ${on}` : 'Not on screen right now'
   }
 
   function drawMessages(): void {
@@ -617,6 +683,7 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
     draft = null
     asking = null
     thread = null
+    toReveal = false
     tagged = new Map()
     closeMention()
     more.hidden = true
