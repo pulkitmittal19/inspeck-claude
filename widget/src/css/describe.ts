@@ -123,7 +123,9 @@ function line(prop: string, written: string, computed: string): Line {
   /* The CSSOM hands back #17171C as rgb(23, 23, 28); write it the way people do. */
   const value = infinite(hex(unplumb(written.replace(/\s*!important$/, ''))))
   const resolved = clean(computed)
-  return writtenUsesLogic(value) && resolved && resolved !== value ? { prop, value, resolved } : { prop, value }
+  /* A line height as a bare ratio (1.42857) is hard to read: the height it comes to beside it. */
+  const ratio = prop === 'line-height' && /^[\d.]+$/.test(value) && /px$/.test(resolved)
+  return (writtenUsesLogic(value) || ratio) && resolved && resolved !== value ? { prop, value, resolved } : { prop, value }
 }
 
 /**

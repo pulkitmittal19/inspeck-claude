@@ -79,3 +79,14 @@ test('Tailwind: a note on an element carries each value as written, with its cla
   expect(inline.padding).toMatchObject({ value: '6px' })
   expect(inline.padding.class).toBeUndefined()
 })
+
+test('Tailwind: a line height written as a ratio shows the height it comes to', async ({ page }) => {
+  await page.goto('tables/tailwind/tw3.html')
+  await inspeckOn(page)
+  const lh = await page.evaluate(() => {
+    const app = window.__INSPECK__.app
+    app.card.showHover(document.querySelector('[data-case="label styled by its component"]'))
+    return app.card.description.lines.find(l => l.prop === 'line-height')
+  })
+  expect(lh).toEqual({ prop: 'line-height', value: '1.42857', resolved: '20px' })
+})

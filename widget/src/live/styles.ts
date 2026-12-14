@@ -314,8 +314,8 @@ ${SPACING_CSS}
 .val .sw { vertical-align: -1px; }
 .css .c-fn, .css .c-punct { color: var(--k-t3); }
 .c-approx { margin-right: 1px; color: var(--k-t2); }
-.tok { display: inline-flex; align-items: center; height: 20px; padding: 0 6px 2px; border-radius: 8px; line-height: 18px;
-  color: var(--k-tok); background: rgba(3,105,161,.06); box-shadow: inset 0 0 0 1px rgba(3,105,161,.3); }
+.tok { display: inline-flex; align-items: center; height: 20px; padding: 0 6px 2px; border-radius: 6px; line-height: 18px;
+  color: var(--k-tok); background: rgba(3,105,161,.06); }
 .sw { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin: 0 6px 0 0; vertical-align: -2px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
 .pv { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .pv svg { color: var(--k-t3); flex: none; }

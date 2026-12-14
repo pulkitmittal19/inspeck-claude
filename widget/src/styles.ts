@@ -621,7 +621,7 @@ ${SPACING_CSS}
 .res { margin-left: 6px; color: var(--ix-faint); }
 .res:has(> .sw:first-child) { margin-left: 6px; }
 /* The system font sits a little low in its line: an 18px line with 2px under it centres the name in the box. */
-.tok { display: inline-flex; align-items: center; height: 20px; padding: 0 6px 2px; border-radius: 8px; color: #7DD3FC; background: rgba(125, 211, 252, 0.08); box-shadow: inset 0 0 0 1px rgba(125, 211, 252, 0.4); line-height: 18px; }
+.tok { display: inline-flex; align-items: center; height: 20px; padding: 0 6px 2px; border-radius: 6px; color: #7DD3FC; background: rgba(125, 211, 252, 0.08); line-height: 18px; }
 .sw { width: 12px; height: 12px; border-radius: 4px; margin: 0 6px 0 0; vertical-align: -2px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28); }
 .pv { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .pv svg { color: var(--ix-faint); flex: none; }
