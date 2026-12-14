@@ -56,6 +56,12 @@ test.describe('on a deployed site', () => {
     const root = page.locator('inspeck-live')
     await page.keyboard.press('c')
     await expect(root.locator('.hint')).toBeVisible()
+    /* It says a click gives both: the CSS (inspect) and a comment; holding Space says how to get back. */
+    await expect(root.locator('.hint')).toHaveText(/^Click to inspect or comment\W*hold\W*Space\W*to use the page$/)
+    await page.keyboard.down('Space')
+    await expect(root.locator('.hint')).toHaveText(/^Using the page\W*let go of\W*Space\W*to inspect or comment$/)
+    await page.keyboard.up('Space')
+    await expect(root.locator('.hint')).toHaveText(/^Click to inspect or comment/)
     await choose(page, 'h1')
     await expect(root.locator('.hint')).toBeHidden()
     await page.keyboard.press('Escape')
@@ -210,6 +216,8 @@ const seeded = (extra = {}) => ({
   messages: [{ id: 'm-1', by: priya, text: 'The button text gets cut off on my phone.', mentions: [], at: new Date(Date.now() - 2 * 3600e3).toISOString(), seen: { w: 390, h: 844, dpr: 3, browser: 'Safari 18' } }],
   ...extra,
 })
+/** The same, left on a laptop-size screen (where the screen size isn't the point). */
+const wide = c => ({ ...c, messages: c.messages.map(m => ({ ...m, seen: { ...m.seen, w: 1440, h: 900 } })) })
 /** Comments already on the site before the page opens (once per test, not again on reload). */
 const seed = (page, comments) => page.addInitScript(({ KEY, comments }) => {
   if (!localStorage.getItem(KEY)) localStorage.setItem(KEY, JSON.stringify({ comments, secrets: {} }))
@@ -237,7 +245,7 @@ test.describe('comments', () => {
     await page.keyboard.type('Say when the change applies')
     await page.keyboard.press('Enter')
     await expect(box.locator('.s2-q')).toHaveText('What’s your name?')
-    await expect(box.locator('.s2-quote')).toContainText('Say when the change applies')
+    await expect(box.locator('.s2-quote')).toHaveCount(0)
     await page.keyboard.type('Rahul')
     await page.keyboard.press('Enter')
     await expect(shadow(page).locator('.card.thread .msg')).toHaveCount(1)
@@ -246,6 +254,7 @@ test.describe('comments', () => {
     const [c] = await comments(page)
     expect(c.page).toBe('/dev/northstar.html')
     expect(c.messages[0].by.name).toBe('Rahul')
+    expect(c.messages[0].text).toBe('Say when the change applies')
     expect(c.element.tag).toBe('b')
     /* The second comment goes straight through: the name is remembered in this browser. */
     await page.keyboard.press('Escape')
@@ -265,7 +274,6 @@ test.describe('comments', () => {
     await card.locator('[data-field="reply"]').fill('Same on Android')
     await page.keyboard.press('Enter')
     await expect(card.locator('.reply.ask .s2-q')).toHaveText('What’s your name?')
-    await expect(card.locator('.reply.ask .s2-quote')).toHaveText('“Same on Android”')
     await expect(card.locator('[data-action="name-post"]')).toBeDisabled()
     await card.locator('[data-action="name-back"]').click()
     await expect(card.locator('[data-field="reply"]')).toHaveValue('Same on Android')
@@ -290,7 +298,7 @@ test.describe('comments', () => {
     await page.evaluate(KEY => localStorage.setItem(KEY, JSON.stringify({ comments: [], secrets: {} })), KEY)
     await card.locator('[data-field="reply"]').fill('Shorter label?')
     await page.keyboard.press('Enter')
-    await expect(card.locator('.line.failed')).toHaveText('Couldn’t send. That comment is gone.')
+    await expect(card.locator('.line.failed')).toHaveText('Not sent · This comment was deleted.')
     await expect(card.locator('[data-field="reply"]')).toHaveValue('Shorter label?')
     await expect(card.locator('[data-action="reply"]')).toBeEnabled()
   })
@@ -317,7 +325,32 @@ test.describe('comments', () => {
     expect(await box.locator('textarea').inputValue()).toBe('First line\nsecond line')
     await expect(box.locator('[data-field="name"]')).toHaveCount(0)
     await page.keyboard.press('Enter')
-    await expect(box.locator('.s2-quote')).toContainText('First line')
+    await expect(box.locator('.s2-q')).toHaveText('What’s your name?')
+  })
+
+  test('holding Option measures as the plugin and Figma do: spacing, then the distance to another; not with a box open', async ({ page }) => {
+    await page.goto(`${SITE}/dev/northstar.html`); await ready(page)
+    await page.keyboard.press('c')
+    const layer = shadow(page).locator('.spacing')
+    const btn = await pointOf(page, '.btn.primary')
+    await page.mouse.move(btn.x, btn.y, { steps: 2 }); await page.waitForTimeout(150)
+    await page.keyboard.down('Alt')
+    await expect(layer).toBeVisible()
+    await expect(layer.locator('.band.padding').first()).toBeAttached()
+    await expect(layer.locator('.sp-label').first()).toBeAttached()
+    /* Still held, onto another: the distance between them. */
+    const h1 = await pointOf(page, 'h1')
+    await page.mouse.move(h1.x, h1.y, { steps: 4 }); await page.waitForTimeout(150)
+    await expect(layer.locator('.anchor-box')).toHaveCount(1)
+    await expect(layer.locator('.sp-label.dist').first()).toBeAttached()
+    await page.keyboard.up('Alt')
+    await expect(layer).toBeHidden()
+    /* A comment box open: Option draws nothing. */
+    await choose(page, 'h1')
+    await page.keyboard.down('Alt')
+    await page.waitForTimeout(200)
+    await expect(layer).toBeHidden()
+    await page.keyboard.up('Alt')
   })
 
   test('an empty box moves to the next click; unsent words stay, nudge, and Esc drops them', async ({ page }) => {
@@ -330,7 +363,7 @@ test.describe('comments', () => {
     await choose(page, 'h1')
     const box = shadow(page).locator('.card.composer')
     await expect(box).toHaveAttribute('data-unsent', '')
-    await expect(box.locator('.line.unsent')).toHaveText('Post it, or press Esc to drop it.')
+    await expect(box.locator('.line.unsent')).toHaveText('Not sent yet · Enter to send, Esc to discard.')
     expect(await app(page, () => window.__INSPECK_LIVE__.app.chosen?.el.tagName)).toBe('B')
     expect(await box.locator('textarea').inputValue()).toBe('Half-written')
     await page.keyboard.press('Escape')
@@ -442,12 +475,10 @@ test.describe('comments', () => {
     await expect(pin).toBeHidden()
     await shadow(page).locator('[data-action="inbox"]').click()
     const panelEl = shadow(page).locator('.panel')
-    await expect(panelEl.locator('.p-sub')).toHaveText('Not on screen right now')
-    await expect(panelEl.locator('.p-sub + .p-row')).toHaveCount(1)
+    await expect(panelEl.locator('.p-row[data-id="c-seed"]')).toHaveCount(1)
     /* Back on screen: the pin returns and the panel's line goes. */
     await page.evaluate(() => { document.querySelector('.plans').style.display = '' })
     await expect(pin).toBeVisible()
-    await expect(panelEl.locator('.p-sub')).toHaveCount(0)
     /* Gone for good: no pin either. */
     await page.evaluate(() => document.querySelector('.btn.primary').remove())
     await expect(pin).toBeHidden()
@@ -476,16 +507,27 @@ test.describe('comments panel', () => {
   const rows = page => panel(page).locator('.p-list .p-row')
   const openPanel = page => shadow(page).locator('[data-action="inbox"]').click()
 
-  test('lists this page\'s open comments, newest first, with how many replies', async ({ page }) => {
+  test('lists every page\'s open comments by default: this page\'s first, newest first, the rest under one line', async ({ page }) => {
     await openPanel(page)
     await expect(panel(page)).toBeVisible()
-    await expect(panel(page).locator('.p-count')).toHaveText('2')
-    await expect(rows(page)).toHaveCount(2)
+    await expect(panel(page).locator('.p-count')).toHaveText('3')
+    await expect(rows(page)).toHaveCount(3)
     await expect(rows(page).nth(0).locator('.top b')).toHaveText('Priya')
     await expect(rows(page).nth(0).locator('.reps')).toHaveText('2 replies')
     await expect(rows(page).nth(1).locator('.reps')).toHaveCount(0)
-    /* On this page alone, rows don't name the page. */
+    /* Each row names its page; the other page’s comment opens with a notice saying why it isn’t here. */
+    await expect(rows(page).locator('.pg')).toHaveText(['Northstar', 'Northstar', 'Changelog'])
+    await expect(rows(page).last()).toHaveAttribute('data-id', 'c-log')
+    /* One list, no heading inside it. */
+    await expect(panel(page).locator('.p-sub')).toHaveCount(0)
+    await expect(panel(page).locator('[data-action="p-filter"]')).not.toHaveClass(/on-dot/)
+    /* This page alone: a choice, marked on the filter. */
+    await panel(page).locator('[data-action="p-filter"]').click()
+    await shadow(page).locator('[data-action="p-scope"][data-scope="page"]').click()
+    await expect(rows(page)).toHaveCount(2)
     await expect(rows(page).locator('.pg')).toHaveCount(0)
+    await expect(panel(page).locator('[data-action="p-filter"]')).toHaveClass(/on-dot/)
+    await page.keyboard.press('Escape')
     await page.keyboard.press('Escape')
     await expect(panel(page)).toBeHidden()
     expect(await app(page, () => window.__INSPECK_LIVE__.app.open)).toBe(true)
@@ -494,7 +536,7 @@ test.describe('comments panel', () => {
   test('one filter menu: every page (with each page named), and resolved ones faded', async ({ page }) => {
     await openPanel(page)
     await panel(page).locator('[data-action="p-filter"]').click()
-    await shadow(page).locator('[data-action="p-scope"][data-scope="all"]').click()
+    await expect(shadow(page).locator('[data-action="p-scope"][data-scope="all"]')).toHaveAttribute('aria-checked', 'true')
     await expect(rows(page)).toHaveCount(3)
     await expect(rows(page).last().locator('.pg')).toHaveText('Changelog')
     await shadow(page).locator('[data-action="p-resolved"]').click()
@@ -505,27 +547,32 @@ test.describe('comments panel', () => {
     await expect(panel(page).locator('[data-action="p-filter"]')).toHaveClass(/on-dot/)
   })
 
-  test('a card opens its thread in the panel; ↑ ↓ move between threads; a reply goes in; back returns to the list', async ({ page }) => {
+  test('a row opens its thread beside its pin, clear of the panel, and stays selected; ↑ ↓ switch; a reply goes in', async ({ page }) => {
     await openPanel(page)
     await rows(page).nth(0).click()
-    const slot = panel(page).locator('.slot')
-    await expect(slot.locator('.msg')).toHaveCount(3)
-    await expect(panel(page).locator('.p-pos')).toHaveText('1 of 2')
+    const card = shadow(page).locator('.card.thread')
+    await expect(card.locator('.msg')).toHaveCount(3)
+    await expect(rows(page).nth(0)).toHaveClass(/\bon\b/)
+    /* Always the list, as in Figma: no way back, no count of threads. */
+    await expect(panel(page).locator('.p-pos, [data-action="p-back"], .slot')).toHaveCount(0)
     await page.keyboard.press('ArrowDown')
-    await expect(slot.locator('.msg p')).toHaveText(['Headline feels long'])
-    await expect(panel(page).locator('.p-pos')).toHaveText('2 of 2')
-    /* In the panel the thread has no × (the way back is there), and ⋯ opens above the panel, clickable. */
-    await expect(slot.locator('[data-action="close"]')).toHaveCount(0)
-    await slot.locator('[data-action="more"]').click()
+    await expect(card.locator('.msg p')).toHaveText(['Headline feels long'])
+    await expect(rows(page).nth(1)).toHaveClass(/\bon\b/)
+    await expect(rows(page).nth(0)).not.toHaveClass(/\bon\b/)
+    /* The thread never sits under the panel. */
+    await page.waitForTimeout(300)
+    const [cb, pb] = [await card.boundingBox(), await panel(page).boundingBox()]
+    expect(cb.x + cb.width <= pb.x || cb.y >= pb.y + pb.height || cb.x >= pb.x + pb.width, 'thread clear of the panel').toBe(true)
+    await card.locator('[data-action="more"]').click()
     await shadow(page).locator('.menu.compact [data-action="copy"]').click()
     await expect(shadow(page).locator('.menu.compact')).toBeHidden()
     await page.evaluate(() => localStorage.setItem('inspeck-live:me', JSON.stringify({ id: 'me-1', secret: 's', name: 'Rahul' })))
     await page.reload(); await ready(page); await page.keyboard.press('c'); await openPanel(page)
     await rows(page).nth(1).click()
-    await slot.locator('[data-field="reply"]').fill('Two lines on phones is fine')
-    await slot.locator('[data-action="reply"]').click()
-    await expect(slot.locator('.msg')).toHaveCount(2)
-    await panel(page).locator('[data-action="p-back"]').click()
+    await card.locator('[data-field="reply"]').fill('Two lines on phones is fine')
+    await card.locator('[data-action="reply"]').click()
+    await expect(card.locator('.msg')).toHaveCount(2)
+    /* The list follows at once. */
     await expect(rows(page).nth(1).locator('.reps')).toHaveText('1 reply')
   })
 
@@ -533,9 +580,9 @@ test.describe('comments panel', () => {
     await openPanel(page)
     await rows(page).nth(1).hover()
     await rows(page).nth(1).locator('[data-action="p-resolve"]').click()
-    await expect(rows(page)).toHaveCount(1)
-    await shadow(page).locator('.toast [data-action="undo"]').click()
     await expect(rows(page)).toHaveCount(2)
+    await shadow(page).locator('.toast [data-action="undo"]').click()
+    await expect(rows(page)).toHaveCount(3)
   })
 
   test('a resolved row offers Reopen on hover, in the page\'s place', async ({ page }) => {
@@ -560,11 +607,15 @@ test.describe('comments panel', () => {
     await expect(panel(page)).toBeVisible()
     await rows(page).nth(0).focus()
     await page.keyboard.press('Enter')
-    await expect(panel(page).locator('.p-pos')).toHaveText('1 of 2')
+    await expect(shadow(page).locator('.card.thread')).toBeVisible()
+    await expect(rows(page).nth(0)).toHaveClass(/\bon\b/)
     await page.keyboard.press('ArrowDown')
-    await expect(panel(page).locator('.p-pos')).toHaveText('2 of 2')
+    await expect(rows(page).nth(1)).toHaveClass(/\bon\b/)
+    /* Esc closes the thread first (its row no longer selected), then the panel. */
     await page.keyboard.press('Escape')
-    await expect(rows(page)).toHaveCount(2)
+    await expect(shadow(page).locator('.card.thread')).toBeHidden()
+    await expect(panel(page).locator('.p-row.on')).toHaveCount(0)
+    await expect(rows(page)).toHaveCount(3)
     await page.keyboard.press('Escape')
     await expect(panel(page)).toBeHidden()
     expect(await app(page, () => window.__INSPECK_LIVE__.app.open)).toBe(true)
@@ -601,7 +652,7 @@ test.describe('comments panel', () => {
     await expect(panel(page).locator('.me-btn .av')).toHaveText('PS')
     await rows(page).nth(0).click()
     await page.waitForTimeout(450)
-    const slot = panel(page).locator('.slot')
+    const slot = shadow(page).locator('.card.thread')
     const before = await slot.locator('.msg').count()
     await slot.locator('[data-field="reply"]').fill('Looks good now')
     await page.keyboard.press('Enter')
@@ -635,6 +686,9 @@ test.describe('comments panel', () => {
     await ready(page)
     await expect(shadow(page).locator('.card.thread .msg p')).toHaveText(['Add a screenshot here?'])
     await expect(page).toHaveURL(/changelog\.html$/)
+    /* Opened from the panel: the panel is open on this page too, the comment selected in it. */
+    await expect(panel(page)).toBeVisible()
+    await expect(panel(page).locator('.p-row[data-id="c-log"]')).toHaveClass(/\bon\b/)
   })
 })
 
@@ -667,7 +721,9 @@ addEventListener('popstate', show); show()</script>
     await expect(pin('c-b')).toBeHidden()
     await shadow(page).locator('[data-action="inbox"]').click()
     const panelEl = shadow(page).locator('.panel')
-    await expect(panelEl.locator('.p-sub + .p-row')).toHaveAttribute('data-id', 'c-b')
+    /* This screen's first: c-a (on screen), then c-b. */
+    await expect(panelEl.locator('.p-row').nth(0)).toHaveAttribute('data-id', 'c-a')
+    await expect(panelEl.locator('.p-row').nth(1)).toHaveAttribute('data-id', 'c-b')
     await page.evaluate(() => { window.__samePage = true })
     await panelEl.locator('.p-row[data-id="c-b"]').click()
     await expect(page).toHaveURL(`${SITE}/dev/northstar.html#b`)
@@ -675,9 +731,9 @@ addEventListener('popstate', show); show()</script>
     expect(await page.evaluate(() => window.__samePage), 'switched in place, not loaded').toBe(true)
     await expect(pin('c-b')).toBeVisible()
     await expect(pin('c-a')).toBeHidden()
-    await expect(panelEl.locator('.slot .msg p')).toHaveText(['Beta needs a clearer label.'])
+    await expect(shadow(page).locator('.card.thread .msg p')).toHaveText(['Beta needs a clearer label.'])
+    await expect(panelEl.locator('.p-row[data-id="c-b"]')).toHaveClass(/\bon\b/)
     /* A comment already on screen never moves the page. */
-    await panelEl.locator('[data-action="p-back"]').click()
     await panelEl.locator('.p-row[data-id="c-b"]').click()
     await expect(page).toHaveURL(`${SITE}/dev/northstar.html#b`)
     /* Back in the browser returns to where you were. */
@@ -718,19 +774,19 @@ addEventListener('popstate', show); show()</script>
   })
 
   test('a view with no address of its own: the thread still opens in the panel, and the page stays put', async ({ page }) => {
-    await seed(page, [onA, onB({ url: `${SITE}/dev/northstar.html` })])
+    await seed(page, [onA, wide(onB({ url: `${SITE}/dev/northstar.html` }))])
     await page.goto(`${SITE}/dev/northstar.html`); await ready(page)
     await page.keyboard.press('c')
     await shadow(page).locator('[data-action="inbox"]').click()
     await shadow(page).locator('.panel .p-row[data-id="c-b"]').click()
-    await expect(shadow(page).locator('.panel .slot .msg p')).toHaveText(['Beta needs a clearer label.'])
+    await expect(shadow(page).locator('.card.thread .msg p')).toHaveText(['Beta needs a clearer label.'])
     await expect(page).toHaveURL(`${SITE}/dev/northstar.html`)
     await expect(shadow(page).locator('.pin[data-id="c-b"]')).toBeHidden()
-    /* Nothing can take you there: the thread says what it's on. */
-    await expect(shadow(page).locator('.panel .slot .where')).toHaveText('Not on screen right now · on “Beta button”')
+    /* Nothing can take you there: the thread says it can't find it, what it was on, and what you can do. */
+    await expect(shadow(page).locator('.card.thread .where')).toHaveText('Can’t find what this comment is on“Beta button” may have changed or been removed. Reply, or resolve it if it’s fixed.')
     /* Drawn again (the app switched views itself): the line goes. */
     await page.evaluate(() => { va.hidden = true; vb.hidden = false })
-    await expect(shadow(page).locator('.panel .slot .where')).toBeHidden()
+    await expect(shadow(page).locator('.card.thread .where')).toBeHidden()
   })
 })
 
@@ -817,16 +873,16 @@ document.getElementById('menu-btn').addEventListener('click', e => {
     await openRow(page, c.id)
     await expect(page).toHaveURL(`${URL0}#b`)
     await expect(pin(page, c.id)).toBeVisible()
-    await expect(shadow(page).locator('.panel .slot .where')).toBeHidden()
+    await expect(shadow(page).locator('.card.thread .where')).toBeHidden()
   })
 
   test('a menu nothing points to, closed: the thread says what it is inside', async ({ page }) => {
     await site(page, APP())
-    await seed(page, [on('c-m', 'body > div', 'div', 'Rhonda Rhodes, added by Daniel Kim R. Rhodes, added by Priya Shah', '#b', { element: { selector: 'body > div', tag: 'div', text: 'Rhonda Rhodes, added by Daniel Kim R. Rhodes, added by Priya Shah', within: 'Some other button', anchor: '#nowhere' } })])
+    await seed(page, [wide(on('c-m', 'body > div', 'div', 'Rhonda Rhodes, added by Daniel Kim R. Rhodes, added by Priya Shah', '#b', { element: { selector: 'body > div', tag: 'div', text: 'Rhonda Rhodes, added by Daniel Kim R. Rhodes, added by Priya Shah', within: 'Some other button', anchor: '#nowhere' } }))])
     await page.goto(`${URL0}#b`); await ready(page)
     await page.keyboard.press('c')
     await openRow(page, 'c-m')
-    await expect(shadow(page).locator('.panel .slot .where')).toHaveText('Not on screen right now · inside “Some other button”')
+    await expect(shadow(page).locator('.card.thread .where')).toHaveText('This comment is inside a popupOpen “Some other button” and you’ll see it there.')
   })
 
   test('far down the page, from a link: the page scrolls to it and the thread opens beside it', async ({ page }) => {
@@ -859,9 +915,496 @@ document.getElementById('menu-btn').addEventListener('click', e => {
     await expect(pin(page, 'c-row')).toBeHidden()
     /* Still on this screen: the panel doesn't list it apart, and opening it scrolls the area to it. */
     await shadow(page).locator('[data-action="inbox"]').click()
-    await expect(shadow(page).locator('.panel .p-sub')).toHaveCount(0)
     await shadow(page).locator('.panel .p-row[data-id="c-row"]').click()
     await expect(pin(page, 'c-row')).toBeVisible()
     await expect(page).toHaveURL(URL0)
+  })
+})
+
+/* ---------- screens.html: things that open on top, steps, rows (QA-COMMENTS-PLAN.md B, C, D, G, H, E) ---------- */
+
+test.describe('things that open on top, steps and rows (screens.html)', () => {
+  const S2 = `${SITE}/dev/screens.html`
+  const me = page => page.addInitScript(() => localStorage.setItem('inspeck-live:me', JSON.stringify({ id: 'me-1', secret: 's', name: 'Rahul' })))
+  const inspeck = (page, on) => page.evaluate(on => window.__INSPECK_LIVE__.app.setOpen(on), on)
+  const pinOf = (page, id) => shadow(page).locator(`.pin[data-id="${id}"]`)
+  const near = (page, id, sel) => page.evaluate(({ id, sel }) => {
+    const b = document.querySelector(sel).getBoundingClientRect()
+    const p = document.querySelector('inspeck-live').shadowRoot.querySelector(`.pin[data-id="${id}"]`).getBoundingClientRect()
+    const x = p.left + p.width / 2, y = p.top + p.height / 2
+    return x >= b.left - 4 && x <= b.right + 14 && y >= b.top - 14 && y <= b.bottom
+  }, { id, sel })
+  /* Place a comment through Inspeck, as a person would, and give back what was saved. */
+  const place = async (page, sel, words) => {
+    await page.keyboard.press('c')
+    await choose(page, sel)
+    await page.keyboard.type(words)
+    await page.keyboard.press('Enter')
+    await expect.poll(async () => (await comments(page)).length).toBeGreaterThan(0)
+    return (await comments(page)).at(-1)
+  }
+  const openRow = async (page, id) => {
+    await shadow(page).locator('[data-action="inbox"]').click()
+    await shadow(page).locator(`.panel .p-row[data-id="${id}"]`).click()
+  }
+  test.beforeEach(async ({ page }) => { await site(page) })
+
+  test('a comment on a modal’s second tab saves both; closed, opening it opens the modal and the tab for you', async ({ page }) => {
+    await me(page)
+    await page.goto(S2); await ready(page)
+    await page.locator('#open-profile').click()
+    await page.locator('#tab-billing').click()
+    const c = await place(page, '#change-card', 'Wrong card icon')
+    expect(c.element.within).toBe('Edit profile › Billing')
+    expect(c.element.anchor).toBe('#open-profile')
+    expect(c.element.step).toBe('Edit profile')
+    await inspeck(page, false)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.dialog')).toHaveCount(0)
+    await inspeck(page, true)
+    /* Closed: the pin waits on the button that opens it. */
+    await expect(pinOf(page, c.id)).toBeVisible()
+    await expect.poll(() => near(page, c.id, '#open-profile')).toBe(true)
+    await openRow(page, c.id)
+    await expect(page.locator('#change-card')).toBeVisible()
+    await expect(page.locator('#tab-billing')).toHaveAttribute('aria-selected', 'true')
+    await expect.poll(() => near(page, c.id, '#change-card')).toBe(true)
+    await expect(shadow(page).locator('.card.thread .where')).toBeHidden()
+  })
+
+  test('a step-by-step modal: a comment on step 2 shows only on step 2; opening it opens the modal and presses the way to step 2', async ({ page }) => {
+    await me(page)
+    await page.goto(S2); await ready(page)
+    await page.locator('#open-invite').click()
+    await page.locator('#continue').click()
+    await expect(page.locator('.dialog h2')).toHaveText('Invite people · Message')
+    const c = await place(page, '#continue', 'Say what the note is for')
+    expect(c.element.step).toBe('2. Message')
+    expect(c.element.within).toBe('Invite people')
+    expect(c.element.presses).toEqual(['Continue'])
+    await inspeck(page, false)
+    await page.keyboard.press('Escape')
+    await page.locator('#open-invite').click()
+    await expect(page.locator('.dialog h2')).toHaveText('Invite people · Who')
+    await inspeck(page, true)
+    /* Step 1's Continue looks the same and sits in the same place: no pin on it. */
+    await expect(pinOf(page, c.id)).toBeHidden()
+    await openRow(page, c.id)
+    await expect(page.locator('.dialog h2')).toHaveText('Invite people · Message')
+    await expect(pinOf(page, c.id)).toBeVisible()
+    await expect(shadow(page).locator('.card.thread .where')).toBeHidden()
+    /* Closed altogether: opening it opens the modal, then presses Continue. */
+    await inspeck(page, false)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.dialog')).toHaveCount(0)
+    await inspeck(page, true)
+    await openRow(page, c.id)
+    await expect(page.locator('.dialog h2')).toHaveText('Invite people · Message')
+    await expect.poll(() => near(page, c.id, '#continue')).toBe(true)
+  })
+
+  test('a step whose label was reworded ("Message" is now "2. Message") still finds its comment there', async ({ page }) => {
+    await seed(page, [seeded({ id: 'c-step', page: '/dev/screens.html', url: S2,
+      element: { selector: '#continue', tag: 'button', text: 'Continue', within: 'Invite people', anchor: '#open-invite', step: 'Message', presses: ['Continue'] } })])
+    await page.goto(S2); await ready(page)
+    await page.keyboard.press('c')
+    await openRow(page, 'c-step')
+    await expect(page.locator('.dialog h2')).toHaveText('Invite people · Message')
+    await expect(pinOf(page, 'c-step')).toBeVisible()
+    await expect(shadow(page).locator('.card.thread .where')).toBeHidden()
+  })
+
+  test('with the panel open beside it, the thread never covers its pin, what it is on, or the panel', async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 800 })
+    await seed(page, [seeded({ id: 'c-step', page: '/dev/screens.html', url: S2,
+      element: { selector: '#continue', tag: 'button', text: 'Continue', within: 'Invite people', anchor: '#open-invite', step: '2. Message', presses: ['Continue'] } })])
+    await page.goto(S2); await ready(page)
+    await page.keyboard.press('c')
+    await openRow(page, 'c-step')
+    await expect(pinOf(page, 'c-step')).toBeVisible()
+    await page.waitForTimeout(400)
+    const box = async l => { const b = await l.boundingBox(); return { left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height } }
+    const card = await box(shadow(page).locator('.card.thread'))
+    const meets = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+    expect(meets(card, await box(pinOf(page, 'c-step'))), 'covers its pin').toBe(false)
+    expect(meets(card, await box(page.locator('#continue'))), 'covers what it is on').toBe(false)
+    expect(meets(card, await box(shadow(page).locator('.panel'))), 'under the panel').toBe(false)
+  })
+
+  test('a comment outside the open modal: the modal closes and the comment opens in its place', async ({ page }) => {
+    await seed(page, [
+      seeded({ id: 'c-step', page: '/dev/screens.html', url: S2, element: { selector: '#continue', tag: 'button', text: 'Continue', within: 'Invite people', anchor: '#open-invite', step: '2. Message', presses: ['Continue'] } }),
+      seeded({ id: 'c-h1', page: '/dev/screens.html', url: S2, element: { selector: 'h1', tag: 'h1', text: 'Contacts' } }),
+    ])
+    await page.goto(S2); await ready(page)
+    /* In "Edit profile", a comment in "Invite people": Edit profile closes (Esc), Invite people opens at its step. */
+    await page.click('#open-profile')
+    await expect(page.locator('#profile')).toBeVisible()
+    await page.keyboard.press('c')
+    await openRow(page, 'c-step')
+    await expect(page.locator('#profile')).toHaveCount(0)
+    await expect(page.locator('.dialog h2')).toHaveText('Invite people · Message')
+    await expect(pinOf(page, 'c-step')).toBeVisible()
+    /* An app whose modal ignores Esc: its Close button is pressed instead. A comment on the page behind it. */
+    await page.evaluate(() => addEventListener('keydown', e => { if (e.key === 'Escape') e.stopImmediatePropagation() }, true))
+    await shadow(page).locator('.panel .p-row[data-id="c-h1"]').click()
+    await expect(page.locator('#invite')).toHaveCount(0)
+    await expect(pinOf(page, 'c-h1')).toBeVisible()
+    await expect(shadow(page).locator('.card.thread .where')).toBeHidden()
+  })
+
+  test('a comment on another step of the open modal: the modal stays open and moves to that step', async ({ page }) => {
+    await seed(page, [seeded({ id: 'c-step', page: '/dev/screens.html', url: S2, element: { selector: '#continue', tag: 'button', text: 'Continue', within: 'Invite people', anchor: '#open-invite', step: '2. Message', presses: ['Continue'] } })])
+    await page.goto(S2); await ready(page)
+    await page.click('#open-invite')
+    await page.evaluate(() => { document.querySelector('#invite').dataset.kept = '1' })
+    await page.keyboard.press('c')
+    await openRow(page, 'c-step')
+    await expect(page.locator('.dialog h2')).toHaveText('Invite people · Message')
+    await expect(page.locator('#invite[data-kept]')).toHaveCount(1)
+    await expect(pinOf(page, 'c-step')).toBeVisible()
+  })
+
+  test('the CSS, as in the plugin: hover only outlines; the comment box has it folded, and its head opens it', async ({ page }) => {
+    await me(page)
+    await page.goto(S2); await ready(page)
+    await page.addStyleTag({ content: ':root { --space-2: 8px; --radius-md: 10px; --brand-500: #2563eb } #sort { padding: var(--space-2); border-radius: var(--radius-md); background: var(--brand-500) }' })
+    await page.keyboard.press('c')
+    const sort = await page.locator('#sort').boundingBox()
+    /* Hover: the outline, nothing more. */
+    await page.mouse.move(sort.x + 2, sort.y + 2, { steps: 2 })
+    await page.waitForTimeout(300)
+    await expect(shadow(page).locator('.css, .css-sec')).toHaveCount(0)
+    /* Click: the comment box, its CSS folded behind its head. */
+    await page.mouse.move(sort.x + 2, sort.y + 2, { steps: 2 })
+    await page.mouse.click(sort.x + 2, sort.y + 2)
+    const box = shadow(page).locator('.card.composer')
+    const toggle = box.locator('.css-toggle')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    const body = box.locator('.css-sec .reveal')
+    await expect(body).toHaveAttribute('inert', '')
+    await expect.poll(() => body.evaluate(e => e.offsetHeight)).toBe(0)
+    /* Its head opens it, and the words keep the cursor. */
+    await page.keyboard.type('Brand blue is too loud')
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(body).not.toHaveAttribute('inert', '')
+    await expect.poll(() => body.evaluate(e => e.offsetHeight)).toBeGreaterThan(100)
+    await expect(box.locator('.css .tok')).toHaveText(['brand-500', 'space-2', 'radius-md'])
+    await expect.poll(() => shadow(page).locator('[data-field="text"]').evaluate(f => f.getRootNode().activeElement === f)).toBe(true)
+    /* The comment goes as always. */
+    await page.keyboard.press('Enter')
+    await expect.poll(async () => (await comments(page)).map(x => x.messages[0].text)).toEqual(['Brand blue is too loud'])
+  })
+
+  test('no CSS for an area: it is not one element', async ({ page }) => {
+    await me(page)
+    await page.goto(S2); await ready(page)
+    await page.keyboard.press('c')
+    const a = await page.locator('#open-profile').boundingBox(), b = await page.locator('#open-invite').boundingBox()
+    await page.mouse.move(a.x - 4, a.y - 4)
+    await page.mouse.down()
+    await page.mouse.move(b.x + b.width + 4, b.y + b.height + 4, { steps: 8 })
+    await page.mouse.up()
+    await expect(shadow(page).locator('.card.composer')).toBeVisible()
+    await expect(shadow(page).locator('.card.composer .css-sec')).toHaveCount(0)
+  })
+
+  test('a menu that opens on the press, and its submenu: both opened for you, one after the other', async ({ page }) => {
+    await me(page)
+    await page.goto(S2); await ready(page)
+    await page.locator('#more').click()
+    await page.locator('#share').click()
+    const c = await place(page, '#invite-email', 'Say who gets it')
+    expect(c.element.within).toBe('More › Share')
+    expect(c.element.anchor).toBe('#more')
+    await inspeck(page, false)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('body > .menu')).toHaveCount(0)
+    await inspeck(page, true)
+    await expect.poll(() => near(page, c.id, '#more')).toBe(true)
+    await openRow(page, c.id)
+    await expect(page.locator('#invite-email')).toBeVisible()
+    await expect.poll(() => near(page, c.id, '#invite-email')).toBe(true)
+  })
+
+  test('a section that opens and closes: opened for you; an open menu is never pressed again', async ({ page }) => {
+    await me(page)
+    await page.goto(S2); await ready(page)
+    await page.locator('#advanced').click()
+    const c = await place(page, '#reset', 'Ask before resetting')
+    expect(c.element.within).toBe('Advanced')
+    await inspeck(page, false)
+    await page.locator('#advanced').click()
+    await expect(page.locator('#reset')).toBeHidden()
+    await inspeck(page, true)
+    await openRow(page, c.id)
+    await expect(page.locator('#reset')).toBeVisible()
+    await expect.poll(() => near(page, c.id, '#reset')).toBe(true)
+    /* Already open: opening the comment again leaves it open. */
+    await shadow(page).locator(`.panel .p-row[data-id="${c.id}"]`).click()
+    await page.waitForTimeout(600)
+    await expect(page.locator('#reset')).toBeVisible()
+  })
+
+  test('while a modal is open, pins of the page behind it hide; they come back when it closes', async ({ page }) => {
+    await seed(page, [seeded({ id: 'c-h1', page: '/dev/screens.html', url: S2, element: { selector: 'h1', tag: 'h1', text: 'Contacts' } })])
+    await page.goto(S2); await ready(page)
+    await page.keyboard.press('c')
+    await expect(pinOf(page, 'c-h1')).toBeVisible()
+    await inspeck(page, false)
+    await page.locator('#open-profile').click()
+    await inspeck(page, true)
+    await expect(pinOf(page, 'c-h1')).toBeHidden()
+    await shadow(page).locator('[data-action="inbox"]').click()
+    await expect(shadow(page).locator('.panel .p-row[data-id="c-h1"]')).toHaveCount(1)
+    /* Closed from the page (its backdrop), as a person closes it. */
+    await inspeck(page, false)
+    await page.mouse.click(8, 8)
+    await expect(page.locator('.dialog')).toHaveCount(0)
+    await inspeck(page, true)
+    await expect(pinOf(page, 'c-h1')).toBeVisible()
+  })
+
+  test('the same Edit in every row: after a sort, the pin stays on its own row', async ({ page }) => {
+    await me(page)
+    await page.goto(S2); await ready(page)
+    const c = await place(page, '#rows tr:nth-child(1) .edit', 'Edit should be a link')
+    expect(c.element.row).toBe('Olivia Rhye')
+    await page.keyboard.press('Escape')
+    await inspeck(page, false)
+    await page.locator('#sort').click()
+    await expect(page.locator('#rows tr:nth-child(3) td:first-child')).toHaveText('Olivia Rhye')
+    await inspeck(page, true)
+    await expect(pinOf(page, c.id)).toBeVisible()
+    expect(await near(page, c.id, '#rows tr:nth-child(3) .edit')).toBe(true)
+  })
+
+  test('two comments on one element sit side by side, both clickable', async ({ page }) => {
+    const on = (id, t) => seeded({ id, page: '/dev/screens.html', url: S2, element: { selector: '#sort', tag: 'button', text: 'Sort by name' }, messages: [{ ...seeded().messages[0], id: `m-${id}`, text: t }] })
+    await seed(page, [on('c-1', 'First'), on('c-2', 'Second')])
+    await page.goto(S2); await ready(page)
+    await page.keyboard.press('c')
+    await expect(pinOf(page, 'c-1')).toBeVisible()
+    await expect(pinOf(page, 'c-2')).toBeVisible()
+    const [a, b] = [await pinOf(page, 'c-1').boundingBox(), await pinOf(page, 'c-2').boundingBox()]
+    expect(Math.abs(a.x - b.x)).toBeGreaterThanOrEqual(24)
+    await pinOf(page, 'c-2').click()
+    await expect(shadow(page).locator('.card.thread .msg p')).toHaveText(['Second'])
+  })
+
+  test('something only a phone shows, opened on a computer: the thread says it was left on a phone-size screen', async ({ page }) => {
+    await seed(page, [seeded({ id: 'c-ph', page: '/dev/screens.html', url: S2, element: { selector: '#phone-menu', tag: 'button', text: 'Phone menu' } })])
+    await page.goto(S2); await ready(page)
+    await page.keyboard.press('c')
+    await openRow(page, 'c-ph')
+    await expect(shadow(page).locator('.card.thread .where')).toHaveText('This comment was left on a phoneMake your window narrower to see it.')
+  })
+
+  test('making a comment inside a modal that keeps focus: the box keeps it, and Esc closes the box, not the modal', async ({ page }) => {
+    await me(page)
+    await page.goto(S2); await ready(page)
+    await page.locator('#open-profile').click()
+    await page.keyboard.press('c')
+    await choose(page, '#tab-general')
+    await page.keyboard.type('Tabs need more space')
+    await expect(shadow(page).locator('.card.composer textarea')).toHaveValue('Tabs need more space')
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+    await expect(shadow(page).locator('.card.composer')).toBeHidden()
+    await expect(page.locator('.dialog')).toHaveCount(1)
+  })
+
+  test('a comment whose app moved its address: opened by its link, it shows where the app is now', async ({ page }) => {
+    await seed(page, [seeded({ id: 'c-old', page: '/', url: `${SITE}/#contacts`, element: { selector: 'h1', tag: 'h1', text: 'Contacts' } })])
+    await page.goto(`${S2}?inspeck=c-old`); await ready(page)
+    await expect(shadow(page).locator('.card.thread .msg p')).toHaveText(['The button text gets cut off on my phone.'])
+    await expect(pinOf(page, 'c-old')).toBeVisible()
+    await shadow(page).locator('.card.thread').press('Escape')
+    await page.keyboard.press('Escape')
+    await expect(pinOf(page, 'c-old')).toHaveCount(0)
+  })
+
+  test('Inspeck shows up as soon as the page is parsed, not after its slowest image', async ({ page }) => {
+    await page.route(`${SITE}/slow.png`, async r => { await new Promise(res => setTimeout(res, 2500)); r.fulfill({ contentType: 'image/png', body: Buffer.alloc(0) }) })
+    await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { const i = new Image(); i.src = '/slow.png'; document.body.append(i) }))
+    await page.goto(S2, { waitUntil: 'domcontentloaded' })
+    await ready(page)
+    expect(await page.evaluate(() => document.readyState)).not.toBe('complete')
+    await expect(shadow(page).locator('.tb')).toBeVisible()
+  })
+})
+
+/* ---------- round 2: the thread's notice, the lines under a field, the copy (edge cases and load) ---------- */
+
+test.describe('edge cases: notices, lines under a field, copy', () => {
+  const S2 = `${SITE}/dev/screens.html`
+  const where = page => shadow(page).locator('.card.thread .where')
+  const onScreens = (id, element, extra = {}) => wide(seeded({ id, page: '/dev/screens.html', url: S2, element, ...extra }))
+  const openRow = async (page, id) => {
+    await shadow(page).locator('[data-action="inbox"]').click()
+    await shadow(page).locator(`.panel .p-row[data-id="${id}"]`).click()
+  }
+  const go = async (page, list) => { await site(page); await seed(page, list); await page.goto(S2); await ready(page); await page.keyboard.press('c') }
+
+  test('a step Inspeck can’t reach in a popup it opened: never “open it” while opening, then “another step”; closed by hand, the pin waits on its button', async ({ page }) => {
+    await go(page, [onScreens('c-s', { selector: '#nope', tag: 'button', text: 'Send invite', within: 'Invite people', anchor: '#open-invite', step: 'Billing details', presses: ['No such button'] })])
+    await openRow(page, 'c-s')
+    /* Every 40 ms while it settles: the notice is hidden or already says the right thing. */
+    const seen = new Set()
+    for (let t = 0; t < 60; t++) { seen.add(await where(page).evaluate(w => (w.hidden ? '' : w.textContent))); await page.waitForTimeout(40) }
+    expect([...seen].filter(Boolean)).toEqual(['This comment is on another step of this popupGo to “Billing details” and you’ll see it there.'])
+    await expect(page.locator('#invite')).toBeVisible()
+    /* Closed by hand: it says how to get back. */
+    /* Space lets the click through to the page, as a person would close it. */
+    await page.keyboard.down('Space')
+    await page.locator('#close-invite').click()
+    await page.keyboard.up('Space')
+    await expect(page.locator('#invite')).toHaveCount(0)
+    /* Its pin now waits on the button that opens it: that shows the way, so no notice. */
+    await expect(shadow(page).locator('.pin[data-id="c-s"]')).toBeVisible()
+    await expect(where(page)).toBeHidden()
+  })
+
+  test('a popup that can’t be opened, through two buttons', async ({ page }) => {
+    await go(page, [onScreens('c-g', { selector: '#nope', tag: 'button', text: 'Rename', within: 'Ghost menu › Advanced', anchor: '#nowhere' })])
+    await openRow(page, 'c-g')
+    await expect(where(page)).toHaveText('This comment is inside a popupOpen “Ghost menu”, then “Advanced” and you’ll see it there.')
+  })
+
+  test('not found: one element, an area of one, an area of three, and nothing to name', async ({ page }) => {
+    await go(page, [
+      onScreens('c-1', { selector: '#gone', tag: 'button', text: 'Export CSV' }),
+      onScreens('c-a1', { selector: 'main', tag: 'main' }, { group: [{ selector: '#x1', tag: 'div' }] }),
+      onScreens('c-a3', { selector: 'main', tag: 'main' }, { group: [{ selector: '#x1', tag: 'div' }, { selector: '#x2', tag: 'div' }, { selector: '#x3', tag: 'div' }] }),
+      onScreens('c-0', { selector: '#gone2', tag: 'div' }),
+    ])
+    const tail = ' may have changed or been removed. Reply, or resolve it if it’s fixed.'
+    await shadow(page).locator('[data-action="inbox"]').click()
+    for (const [id, what] of [['c-1', '“Export CSV”'], ['c-a1', 'The element it was on'], ['c-a3', 'The 3 elements it was on'], ['c-0', 'It']]) {
+      await shadow(page).locator(`.panel .p-row[data-id="${id}"]`).click()
+      await expect(where(page)).toHaveText(`Can’t find what this comment is on${what}${tail}`)
+    }
+  })
+
+  test('screen size: a phone’s comment on a laptop, then the window made narrow', async ({ page }) => {
+    await go(page, [
+      seeded({ id: 'c-p', page: '/dev/screens.html', url: S2, element: { selector: '#menu-x', tag: 'button', text: 'Phone menu' } }),
+      seeded({ id: 'c-h', page: '/dev/screens.html', url: S2, element: { selector: '#ham', tag: 'button', text: 'Hamburger' } }),
+    ])
+    await openRow(page, 'c-h')
+    await expect(where(page)).toHaveText('This comment was left on a phoneMake your window narrower to see it.')
+    /* Narrow now, and still not there: it no longer blames the size. */
+    await page.setViewportSize({ width: 390, height: 800 })
+    await expect(where(page)).toHaveText(/^Can’t find what this comment is on“Hamburger”/)
+    /* The phone-only button does turn up when narrow: no notice, its pin instead. */
+    await shadow(page).locator('.panel .p-row[data-id="c-p"]').click()
+    await expect(shadow(page).locator('.pin[data-id="c-p"]')).toBeVisible()
+    await expect(where(page)).toBeHidden()
+  })
+
+  test('a laptop’s comment opened on a phone says so', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 })
+    await go(page, [onScreens('c-w', { selector: '#wide-only', tag: 'button', text: 'Sidebar toggle' })])
+    await openRow(page, 'c-w')
+    await expect(where(page)).toHaveText('This comment was left on a bigger screenOpen this page on a computer to see it.')
+  })
+
+  test('drawn late: the notice goes once the element turns up', async ({ page }) => {
+    await go(page, [onScreens('c-late', { selector: '#late', tag: 'button', text: 'Late button' })])
+    await openRow(page, 'c-late')
+    await expect(where(page)).toBeVisible()
+    await page.evaluate(() => document.querySelector('main, body').insertAdjacentHTML('afterbegin', '<button id="late">Late button</button>'))
+    await expect(where(page)).toBeHidden()
+    await expect(shadow(page).locator('.pin[data-id="c-late"]')).toBeVisible()
+  })
+
+  test('switching threads fast: each shows its own notice, never the one before’s', async ({ page }) => {
+    await go(page, [
+      onScreens('c-s', { selector: '#nope', tag: 'button', text: 'Send invite', within: 'Invite people', anchor: '#open-invite', step: 'Billing details', presses: ['No such button'] }),
+      onScreens('c-1', { selector: '#gone', tag: 'button', text: 'Export CSV' }),
+    ])
+    await openRow(page, 'c-s')
+    await shadow(page).locator('.panel .p-row[data-id="c-1"]').click()
+    for (let t = 0; t < 40; t++) {
+      const said = await where(page).evaluate(w => (w.hidden ? '' : w.textContent))
+      expect(said === '' || said.startsWith('Can’t find what this comment is on“Export CSV”')).toBe(true)
+      await page.waitForTimeout(40)
+    }
+    await expect(where(page)).toHaveText(/^Can’t find what this comment is on“Export CSV”/)
+  })
+
+  test('words held, then the comment deleted: one line at a time, the newest', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('inspeck-live:me', JSON.stringify({ id: 'me-1', secret: 's', name: 'Rahul' })))
+    await go(page, [onScreens('c-h1', { selector: 'h1', tag: 'h1', text: 'Contacts' })])
+    await shadow(page).locator('.pin[data-id="c-h1"]').click()
+    const card = shadow(page).locator('.card.thread')
+    await card.locator('[data-field="reply"]').fill('On it')
+    /* A click on the page, away from the card. */
+    await page.mouse.click(12, 700)
+    await expect(card.locator('.line')).toHaveText(['Not sent yet · Enter to send, Esc to discard.'])
+    await page.evaluate(K => localStorage.setItem(K, JSON.stringify({ comments: [], secrets: {} })), KEY)
+    await card.locator('[data-field="reply"]').press('Enter')
+    await expect(card.locator('.line')).toHaveText(['Not sent · This comment was deleted.'])
+    await expect(card.locator('[data-field="reply"]')).toHaveValue('On it')
+  })
+
+  test('an old “fixed” mark from the service is ignored: plain Resolved, no note', async ({ page }) => {
+    await go(page, [onScreens('c-f', { selector: 'h1', tag: 'h1', text: 'Contacts' }, { status: 'resolved', fixed: { at: new Date().toISOString() } })])
+    await shadow(page).locator('[data-action="inbox"]').click()
+    await shadow(page).locator('[data-action="p-filter"]').click()
+    await shadow(page).locator('[data-action="p-resolved"]').click()
+    await page.keyboard.press('Escape')
+    const row = shadow(page).locator('.panel .p-row[data-id="c-f"]')
+    await expect(row.locator('.meta')).toHaveText('Resolved')
+    await row.click()
+    await expect(shadow(page).locator('.card.thread .msg')).toHaveCount(1)
+    await expect(shadow(page).locator('.card.thread')).not.toContainText('fixed this')
+  })
+
+  test('the empty panel shows its icon, on all pages and on this page', async ({ page }) => {
+    await go(page, [])
+    await shadow(page).locator('[data-action="inbox"]').click()
+    const empty = shadow(page).locator('.panel .empty')
+    await expect(empty).toHaveText('No open comments on any page.')
+    await expect(empty.locator('svg')).toHaveCount(1)
+    await shadow(page).locator('[data-action="p-filter"]').click()
+    await shadow(page).locator('[data-action="p-scope"][data-scope="page"]').click()
+    await page.keyboard.press('Escape')
+    await expect(empty).toHaveText(/^No open comments on /)
+    await expect(empty.locator('svg')).toHaveCount(1)
+  })
+
+  test('the first-run hint fits a 360 px wide screen', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 })
+    await site(page); await page.goto(S2); await ready(page)
+    await page.keyboard.press('c')
+    const hint = shadow(page).locator('.hint')
+    await expect(hint).toBeVisible()
+    /* Inside the window, on both its lines of words. */
+    await expect.poll(async () => { const b = await hint.boundingBox(); return b.x >= 0 && b.x + b.width <= 360 }).toBe(true)
+    await page.keyboard.down('Space')
+    await expect(hint).toHaveText(/^Using the page/)
+    await expect.poll(async () => { const b = await hint.boundingBox(); return b.x >= 0 && b.x + b.width <= 360 }).toBe(true)
+    await page.keyboard.up('Space')
+  })
+
+  test('load: 20,000 buttons and a notice showing, the page still draws smoothly', async ({ page }) => {
+    await go(page, [onScreens('c-g', { selector: '#nope', tag: 'button', text: 'Rename', within: 'Ghost menu', anchor: '#nowhere' })])
+    await page.evaluate(() => {
+      const box = document.createElement('div'); box.style.cssText = 'height:0;overflow:hidden'
+      box.innerHTML = Array.from({ length: 20000 }, (_, i) => `<button>Button ${i}</button>`).join('')
+      document.body.append(box)
+    })
+    await openRow(page, 'c-g')
+    await expect(where(page)).toBeVisible()
+    const gaps = await page.evaluate(() => new Promise(done => {
+      const out = []; let last = performance.now()
+      const tick = t => { out.push(t - last); last = t; out.length < 90 ? requestAnimationFrame(tick) : done(out) }
+      requestAnimationFrame(tick)
+    }))
+    gaps.sort((a, b) => a - b)
+    const p90 = gaps[Math.floor(gaps.length * 0.9)]
+    expect(p90, `90th percentile frame ${p90.toFixed(1)} ms`).toBeLessThan(50)
   })
 })

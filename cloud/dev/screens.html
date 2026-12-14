@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screens · every way an app keeps one</title>
+<!-- A pretend app for the live widget's tests and for trying it by hand: things that open on top (a modal with tabs,
+     a step-by-step modal, a menu that opens on press with a submenu, a collapsible section), a table whose rows
+     sort, and a button only a phone shows. Every overlay is put on the page when it opens and taken off when it
+     closes, as most apps' are. data-dev lets it run on this machine; data-store="memory" keeps comments in this
+     browser. -->
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 24px 32px; color: #111; }
+  h1 { font-size: 22px; margin: 0 0 16px; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  button { font: inherit; padding: 6px 12px; border: 1px solid #ccc; border-radius: 6px; background: #fff; cursor: pointer; }
+  .phone-only { display: none; }
+  @media (max-width: 600px) { .phone-only { display: inline-block; } }
+  table { border-collapse: collapse; margin-top: 16px; }
+  td { padding: 8px 16px 8px 0; border-bottom: 1px solid #eee; }
+  .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .4); }
+  .dialog { position: fixed; top: 80px; left: 50%; translate: -50% 0; width: 420px; background: #fff; border-radius: 12px; padding: 20px; }
+  .tabs { display: flex; gap: 4px; margin: 12px 0; }
+  [role=tab][aria-selected=true] { background: #111; color: #fff; }
+  .menu { position: fixed; background: #fff; border: 1px solid #ccc; border-radius: 8px; padding: 4px; min-width: 180px; }
+  .menu [role=menuitem] { display: block; width: 100%; text-align: left; border: 0; }
+  .steps { display: flex; gap: 16px; list-style: none; padding: 0; margin: 8px 0; font-size: 13px; color: #666; }
+  .steps [aria-current=step] { color: #111; font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>Contacts</h1>
+<div class="bar">
+  <button id="open-profile" aria-haspopup="dialog" aria-expanded="false" aria-controls="profile">Edit profile</button>
+  <button id="open-invite" aria-haspopup="dialog" aria-expanded="false" aria-controls="invite">Invite people</button>
+  <button id="more" aria-haspopup="menu" aria-expanded="false">More</button>
+  <button id="sort">Sort by name</button>
+  <button id="phone-menu" class="phone-only">Phone menu</button>
+</div>
+<section>
+  <button id="advanced" aria-expanded="false" aria-controls="advanced-panel">Advanced</button>
+  <div id="advanced-panel" hidden><p>Careful in here.</p><button id="reset">Reset everything</button></div>
+</section>
+<table><tbody id="rows">
+  <tr><td>Olivia Rhye</td><td>olivia@example.com</td><td><button class="edit">Edit</button></td></tr>
+  <tr><td>Kathy Pacheco</td><td>kathy@example.com</td><td><button class="edit">Edit</button></td></tr>
+  <tr><td>Ricky Smith</td><td>ricky@example.com</td><td><button class="edit">Edit</button></td></tr>
+</tbody></table>
+
+<script>
+const $ = s => document.querySelector(s)
+const at = (button, el) => { const r = button.getBoundingClientRect(); el.style.top = `${r.bottom + 4}px`; el.style.left = `${r.left}px` }
+
+/* Modals: put on the page when opened, with a backdrop; Esc and the backdrop close them; focus stays inside. */
+let modal = null
+function openModal(button, id, html) {
+  closeMenus()
+  const back = Object.assign(document.createElement('div'), { className: 'backdrop' })
+  const box = Object.assign(document.createElement('div'), { className: 'dialog', id, innerHTML: html })
+  box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true')
+  document.body.append(back, box)
+  button.setAttribute('aria-expanded', 'true')
+  back.addEventListener('click', closeModal)
+  modal = { back, box, button }
+  box.querySelector('button')?.focus()
+}
+function closeModal() {
+  if (!modal) return
+  modal.back.remove(); modal.box.remove(); modal.button.setAttribute('aria-expanded', 'false'); modal.button.focus(); modal = null
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (document.querySelector('.menu')) closeMenus(); else closeModal() } })
+/* A focus trap, as dialog libraries have: focus leaving the modal is pulled back. */
+document.addEventListener('focusin', e => { if (modal && !modal.box.contains(e.target)) modal.box.querySelector('button')?.focus() })
+
+/* Edit profile: two tabs, each tab linked to its panel. */
+$('#open-profile').addEventListener('click', e => openModal(e.currentTarget, 'profile', `
+  <h2>Edit profile</h2>
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tab-general" aria-selected="true" aria-controls="panel-general">General</button>
+    <button role="tab" id="tab-billing" aria-selected="false" aria-controls="panel-billing">Billing</button>
+  </div>
+  <div role="tabpanel" id="panel-general"><label>Display name <input id="name-field" value="Sarah"></label></div>
+  <div role="tabpanel" id="panel-billing" hidden><p id="card-line">Card ending 4242</p><button id="change-card">Change card</button></div>
+  <button id="close-profile">Close</button>`))
+document.addEventListener('click', e => {
+  const tab = e.target.closest('[role=tab]')
+  if (tab) for (const t of tab.parentElement.children) {
+    const on = t === tab
+    t.setAttribute('aria-selected', String(on))
+    document.getElementById(t.getAttribute('aria-controls')).hidden = !on
+  }
+  if (e.target.closest('#close-profile, #close-invite')) closeModal()
+})
+
+/* Invite people: steps, the current one marked, a Continue button in the same place on each step. */
+const STEPS = ['Who', 'Message', 'Review']
+let step = 0
+function drawInvite() {
+  const box = document.getElementById('invite')
+  box.innerHTML = `<h2>Invite people · ${STEPS[step]}</h2>
+    <ol class="steps">${STEPS.map((s, i) => `<li${i === step ? ' aria-current="step"' : ''}>${i + 1}. ${s}</li>`).join('')}</ol>
+    <p>${['Who should join?', 'Add a note for them.', 'Check and send.'][step]}</p>
+    <button id="continue">${step < 2 ? 'Continue' : 'Send invites'}</button> <button id="close-invite">Close</button>`
+}
+$('#open-invite').addEventListener('click', e => { step = 0; openModal(e.currentTarget, 'invite', ''); drawInvite(); $('#continue').focus() })
+document.addEventListener('click', e => { if (e.target.closest('#continue') && step < 2) { step++; drawInvite() } })
+
+/* More: a menu that opens on the press (as Radix's do), named only by aria-label, with a submenu. */
+function closeMenus() {
+  document.querySelectorAll('.menu').forEach(m => m.remove())
+  document.querySelectorAll('[aria-haspopup=menu]').forEach(b => b.setAttribute('aria-expanded', 'false'))
+}
+$('#more').addEventListener('pointerdown', e => {
+  if (e.button !== 0) return
+  e.preventDefault()
+  const b = e.currentTarget
+  if (b.getAttribute('aria-expanded') === 'true') return closeMenus()
+  const m = Object.assign(document.createElement('div'), { className: 'menu', innerHTML: `
+    <button role="menuitem" id="rename">Rename list</button>
+    <button role="menuitem" id="share" aria-haspopup="menu" aria-expanded="false">Share</button>` })
+  m.setAttribute('role', 'menu'); m.setAttribute('aria-label', 'More actions')
+  document.body.append(m); at(b, m); b.setAttribute('aria-expanded', 'true')
+  m.querySelector('#share').addEventListener('pointerdown', ev => {
+    ev.preventDefault()
+    const s = ev.currentTarget
+    if (s.getAttribute('aria-expanded') === 'true') return
+    const sub = Object.assign(document.createElement('div'), { className: 'menu', innerHTML: '<button role="menuitem" id="invite-email">Invite by email</button><button role="menuitem" id="copy-link">Copy link</button>' })
+    sub.setAttribute('role', 'menu'); sub.setAttribute('aria-label', 'Share')
+    document.body.append(sub); const r = s.getBoundingClientRect(); sub.style.top = `${r.top}px`; sub.style.left = `${r.right + 4}px`
+    s.setAttribute('aria-expanded', 'true')
+  })
+})
+document.addEventListener('pointerdown', e => { if (!e.target.closest('.menu, #more')) closeMenus() })
+
+/* Advanced: a section opened and closed by its button. */
+$('#advanced').addEventListener('click', e => {
+  const b = e.currentTarget, open = b.getAttribute('aria-expanded') !== 'true'
+  b.setAttribute('aria-expanded', String(open)); $('#advanced-panel').hidden = !open
+})
+
+/* Sorting moves the rows (their Edit buttons look the same). */
+$('#sort').addEventListener('click', () => { const rows = $('#rows'); [...rows.children].reverse().forEach(r => rows.append(r)) })
+</script>
+<script src="../public/live.js" data-project="dev" data-store="memory" data-dev async></script>
+</body>
+</html>

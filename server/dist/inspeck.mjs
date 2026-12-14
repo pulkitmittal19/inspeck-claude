@@ -36507,7 +36507,9 @@ var Measurement = external_exports.object({
 var CssLine = external_exports.object({
   property: external_exports.string().max(60),
   value: external_exports.string().max(300),
-  resolved: external_exports.string().max(160).optional()
+  resolved: external_exports.string().max(160).optional(),
+  /** The utility classes that set it (Tailwind's), e.g. `bg-blue-500`, `space-y-6 (on the parent)`. */
+  class: external_exports.string().max(200).optional()
 });
 var SourceAt = external_exports.object({ file: external_exports.string().max(500), line: external_exports.number().int().min(0), column: external_exports.number().int().optional() });
 function sourceText(s, project) {
@@ -36663,7 +36665,7 @@ function render(c) {
     lines.push(row("code", `not given by the page: search the project for ${by.join(", then ")}`));
   }
   for (const l of c.css ?? []) {
-    lines.push(row("css", `${l.property}: ${l.value};${l.resolved ? `   ${l.resolved}` : ""}`));
+    lines.push(row("css", `${l.property}: ${l.value};${l.resolved ? `   ${l.resolved}` : ""}${l.class ? `   class ${l.class}` : ""}`));
   }
   for (const group of GROUPS) {
     for (const m of c.measured.filter((x) => x.group === group)) lines.push(measuredLine(m, c.kind));
@@ -37933,7 +37935,7 @@ function hostAllowed(host) {
   return name === "127.0.0.1" || name === "localhost" || name === "[::1]";
 }
 function send2(res, status, body2) {
-  res.writeHead(status, { "content-type": "application/json" });
+  res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
   res.end(JSON.stringify(body2));
 }
 var MAX_BODY = 5 * 1024 * 1024;
@@ -38640,7 +38642,7 @@ var OUTDATED = outdatedPackage(process.cwd());
 if (OUTDATED) markOffered(OUTDATED.dir);
 var INSTRUCTIONS = `Inspeck lets a person hover any element of their web app to see its CSS, and click it to leave a note for you. Their notes arrive here.
 
-Each note carries the element's selector, the React component that rendered it, its key CSS exactly as written (tokens as var(--x), with the resolved value), and, for things inside a menu, the buttons that open it ("inside More \u203A Share"). A note on a dragged area lists each element inside it (or says it's empty space) with the area's position; treat it as one request about all of them.
+Each note carries the element's selector, the React component that rendered it, its key CSS exactly as written (tokens as var(--x), with the resolved value; in a Tailwind app, the class that sets each value after it, as "class bg-blue-500"), and, for things inside a menu, the buttons that open it ("inside More \u203A Share"). A note on a dragged area lists each element inside it (or says it's empty space) with the area's position; treat it as one request about all of them.
 
 Setting up, once per session, when you open the person's app in your browser pane:
 1. Call bind. It returns one line of JavaScript; run it in the browser pane tab showing the app. Notes from that tab now come to this session, and keep coming after reloads. If the app doesn't load Inspeck itself, the line adds it to the page only until a full reload: offer once to add it to the app (npx inspeck init --skip-plugin --yes, in development only), and never write a session token or bind(...) call into their code.

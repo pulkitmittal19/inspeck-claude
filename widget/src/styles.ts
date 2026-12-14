@@ -5,6 +5,8 @@
 /** The card's one width, hovering or pinned. */
 const CARD_W = 320
 
+import { SPACING_CSS } from './spacing'
+
 export const CSS = /* css */ `
 :host {
   all: initial !important;
@@ -384,20 +386,7 @@ button { appearance: none; background: none; border: 0; padding: 0; cursor: poin
 }
 .preview-lost { margin-top: 5px; font: 11px/1.3 var(--ix-sans); color: var(--ix-faint); }
 
-/* ---------- hold Shift: spacing ---------- */
-.spacing { position: fixed; inset: 0; pointer-events: none; transition: opacity 140ms ease; }
-.spacing[data-state="enter"] { opacity: 0; }
-.spacing[data-state="out"] { opacity: 0; transition-duration: 90ms; }
-.band { position: fixed; }
-.band.padding { background: rgba(255, 61, 138, 0.2); }
-.band.margin { background: rgba(245, 199, 126, 0.28); }
-.band.gap { background: rgba(125, 211, 252, 0.32); }
-.sp-label {
-  position: fixed; transform: translate(-50%, -50%); padding: 1px 5px; border-radius: 4px;
-  /* Every number Shift shows, spacing or distance, is one pink chip. */
-  background: var(--ix-accent); color: #fff; font: 600 10px/1.4 var(--ix-mono); white-space: nowrap;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
-}
+${SPACING_CSS}
 /* dragging across a section */
 .marquee-layer { position: fixed; inset: 0; pointer-events: none; transition: opacity 140ms ease; }
 .marquee-layer[data-state="enter"], .marquee-layer[data-state="out"] { opacity: 0; }
@@ -411,20 +400,6 @@ button { appearance: none; background: none; border: 0; padding: 0; cursor: poin
   position: fixed; transform: translate(4px, 4px); padding: 1px 5px; border-radius: 4px;
   background: var(--ix-accent); color: #fff; font: 600 10px/1.4 var(--ix-mono);
 }
-/* distance between two elements */
-.anchor-box { position: fixed; box-shadow: 0 0 0 1.5px var(--ix-accent); border-radius: 2px; }
-.ruler { position: fixed; background: var(--ix-accent); }
-.ruler.h { height: 1px; }
-.ruler.v { width: 1px; }
-.ruler::before, .ruler::after { content: ''; position: absolute; background: var(--ix-accent); }
-.ruler.h::before, .ruler.h::after { top: -3px; width: 1px; height: 7px; }
-.ruler.h::before { left: 0; } .ruler.h::after { right: 0; }
-.ruler.v::before, .ruler.v::after { left: -3px; height: 1px; width: 7px; }
-.ruler.v::before { top: 0; } .ruler.v::after { bottom: 0; }
-.guide { position: fixed; }
-.guide.h { height: 0; border-top: 1px dashed var(--ix-accent); }
-.guide.v { width: 0; border-left: 1px dashed var(--ix-accent); }
-
 /* a line above the pill while something lasts: frozen, or counting down to it */
 .bar-status {
   position: fixed; right: var(--ix-bar-x); bottom: calc(var(--ix-bar-y) + 50px); pointer-events: none; padding: 6px 10px; border-radius: 8px;

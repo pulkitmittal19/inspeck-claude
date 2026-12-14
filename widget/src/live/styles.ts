@@ -2,13 +2,19 @@
  * type at 13/20, 12/16 and 11/16, icons at 12, 16 and 20, round buttons, one avatar size (24), and pink only for
  * posting, counts and what's on. Blue is kept for links: a comment's replies, and the page it's on.
  * Every size below is one of 2/4/6/8/12/16 (space) or 16/20/24/28/32/40 (height); radii are 4, 8, 16 or round. */
+import { SPACING_CSS } from '../spacing'
+
 export const CSS = `
 :host { all: initial; }
 .lx {
   --k-bg: #fff; --k-t1: rgba(0,0,0,.88); --k-t2: rgba(0,0,0,.56); --k-t3: rgba(0,0,0,.4);
   --k-line: rgba(0,0,0,.08); --k-hover: rgba(0,0,0,.05); --k-row: rgba(0,0,0,.04);
-  --k-well: rgba(0,0,0,.03); --k-ring: rgba(0,0,0,.1); --k-focus: rgba(0,0,0,.32);
-  --k-pink: #FF3D8A; --k-pink-soft: rgba(255,61,138,.1); --k-blue: #2563EB; --k-ok: #16A34A;
+  --k-well: rgba(0,0,0,.03); --k-field: rgba(0,0,0,.025);
+  --k-pink: #FF3D8A; --k-pink-soft: rgba(255,61,138,.1); --k-pink-ink: #E62E78; --k-blue: #2563EB; --k-ok: #16A34A;
+  /* Option's spacing, drawn by the plugin's own code (../spacing), in the same pink and mono. */
+  --ix-accent: var(--k-pink); --ix-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  /* The CSS card's values and tokens: the plugin's amber and sky, deep enough to read on white. */
+  --k-val: #B45309; --k-tok: #0369A1;
   --k-shadow: 0 0 0 1px rgba(0,0,0,.08), 0 4px 24px rgba(0,0,0,.12);
   --k-lift: 0 0 0 1px rgba(0,0,0,.08), 0 16px 40px rgba(0,0,0,.18);
   /* Motion, as in notes: arriving on a long soft ease-out, leaving on a short ease-in. */
@@ -82,7 +88,8 @@ export const CSS = `
 .tip { position: fixed; display: none; align-items: center; gap: 8px; height: 24px; padding: 0 8px; border-radius: 8px; background: var(--k-bg); box-shadow: var(--k-shadow);
   font-size: 12px; line-height: 16px; color: var(--k-t1); white-space: nowrap; pointer-events: none; }
 .tip[data-show] { display: flex; animation: lx-fade 140ms ease; }
-.hint { position: fixed; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; background: var(--k-bg); box-shadow: var(--k-shadow);
+.hint { position: fixed; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-height: 24px; max-width: calc(100vw - 16px); box-sizing: border-box;
+  padding: 4px 10px; border-radius: 12px; background: var(--k-bg); box-shadow: var(--k-shadow);
   font-size: 12px; line-height: 16px; color: var(--k-t2); white-space: nowrap; pointer-events: none;
   transition: opacity 160ms ease, translate 260ms var(--k-ease); }
 .hint i { font-style: normal; color: rgba(0,0,0,.3); }
@@ -105,6 +112,7 @@ export const CSS = `
 .member { position: fixed; border: 1.5px solid var(--k-pink); border-radius: 3px; box-shadow: 0 0 0 1px rgba(255,255,255,.6); }
 .marquee-count { position: fixed; transform: translate(4px, 4px); height: 16px; padding: 0 4px; border-radius: 4px; background: var(--k-pink); color: #fff; font: 600 11px/16px var(--k-sans); }
 .shield { position: fixed; pointer-events: auto; background: transparent; cursor: crosshair; }
+${SPACING_CSS}
 
 /* Pins: the author's avatar, 24, with a white ring, on the element's top-right corner. Hover shows the first line. */
 .pins { position: fixed; inset: 0; pointer-events: none; }
@@ -131,20 +139,20 @@ export const CSS = `
 .card[data-state="out"], .panel[data-state="out"], .toast[data-state="out"] { pointer-events: none; }
 .lx textarea, .lx input { font: 400 13px/20px var(--k-sans); color: var(--k-t1); }
 .lx textarea::placeholder, .lx input::placeholder { color: var(--k-t3); }
-/* A field: a light well with a hairline; writing in it, white with a darker line. */
-.well { display: block; border-radius: 8px; background: var(--k-well); box-shadow: inset 0 0 0 1px var(--k-ring); padding: 8px 12px; cursor: text;
-  transition: background-color 140ms ease, box-shadow 140ms ease; }
-.well:focus-within { background: var(--k-bg); box-shadow: inset 0 0 0 1px var(--k-focus); }
+/* A field: a faint grey fill, no line, the same while you write in it (the pink caret shows where). */
+.well { display: block; border-radius: 8px; background: var(--k-field); padding: 8px 12px; cursor: text; }
+/* A field with its send arrow at the end: the arrow keeps to the last line as the words grow. */
+.well.say { display: flex; align-items: flex-end; gap: 8px; padding: 6px 6px 6px 12px; }
+.well.say textarea { flex: 1; min-width: 0; padding: 2px 0; }
 .well textarea, .well input { display: block; width: 100%; border: 0; outline: 0; resize: none; background: transparent; padding: 0; margin: 0; }
 .well textarea { caret-color: var(--k-pink); }
-.lx [data-busy] .well { background: var(--k-well); box-shadow: inset 0 0 0 1px var(--k-ring); }
 .foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 28px; margin-top: 8px; }
 .foot .end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-.send { width: 28px; height: 28px; border-radius: 999px; display: flex; align-items: center; justify-content: center; flex: none;
-  background: var(--k-pink) !important; color: #fff !important; transition: background-color 160ms ease, color 160ms ease, transform 120ms var(--k-ease); }
+.send { width: 24px; height: 24px; border-radius: 999px; display: flex; align-items: center; justify-content: center; flex: none;
+  background: var(--k-pink-soft) !important; color: var(--k-pink-ink) !important; transition: background-color 160ms ease, color 160ms ease, transform 120ms var(--k-ease); }
 .send:active:not(:disabled) { transform: scale(.9); }
 .send:disabled { background: rgba(0,0,0,.06) !important; color: rgba(0,0,0,.28) !important; cursor: default; }
-.lx [data-busy] .send { background: var(--k-pink) !important; color: #fff !important; }
+.lx [data-busy] .send { background: var(--k-pink-soft) !important; color: var(--k-pink-ink) !important; }
 .spin { width: 12px; height: 12px; border-radius: 999px; border: 1.25px solid rgba(255,255,255,.4); border-top-color: #fff; animation: lx-spin 700ms linear infinite; }
 /* One line under the field when something needs saying: a pink dot, then the words. */
 .line { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; font-size: 12px; line-height: 16px; color: var(--k-t2); animation: lx-fade 160ms ease; }
@@ -155,13 +163,17 @@ export const CSS = `
 .s2-hint { margin: 2px 0 0; font-size: 12px; line-height: 16px; color: var(--k-t2); }
 .s2-hint .mention { padding: 0; background: none; }
 .step2 .well { margin-top: 12px; padding: 6px 12px; }
-.s2-quote { margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: var(--k-well); font-size: 12px; line-height: 16px; color: var(--k-t2);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .step2 .foot .pill.gh { margin-left: -12px; }
 
 /* A thread: name and time on one line, the words under, lined up with the name; then one reply field. */
 /* A thread whose element isn't drawn here (another view, a closed menu): what it's on, in grey above it. */
-.where { margin: 0 0 8px; font-size: 12px; line-height: 16px; color: var(--k-t3); overflow-wrap: anywhere; }
+/* Why what a comment is on can't be shown, and what to do: its own soft block, apart from the conversation. */
+.where { display: flex; gap: 8px; margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; background: var(--k-well); color: var(--k-t2);
+  font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
+.where[hidden] { display: none; }
+.where svg { flex: none; }
+.where p { margin: 0; }
+.where b { display: block; font-weight: 500; color: var(--k-t1); }
 .msgs { max-height: 320px; overflow: auto; margin: -4px -12px; padding: 4px 12px; overscroll-behavior: contain; }
 .msg { display: flex; gap: 8px; align-items: flex-start; }
 .msg + .msg { margin-top: 12px; }
@@ -175,8 +187,6 @@ export const CSS = `
 .acts { margin: -2px -6px -2px auto; display: flex; align-items: center; }
 .resolve.done { color: var(--k-ok) !important; }
 .mention { color: var(--k-blue); background: rgba(37,99,235,.08); border-radius: 4px; padding: 0 2px; }
-.fixed-note { display: flex; gap: 8px; margin: 12px 0 0 32px; padding: 8px 12px; border-radius: 8px; background: var(--k-well); font-size: 12px; line-height: 16px; color: var(--k-t2); }
-.fixed-note svg { color: var(--k-ok); margin-top: 2px; }
 .reply { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; }
 .reply > .av { margin-top: 6px; }
 /* No name yet: it's asked here, in the reply's place, the same step as after a first comment. */
@@ -185,7 +195,7 @@ export const CSS = `
 /* The arrow appears once you're writing a reply, the way the comment box has it. */
 .reveal { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 220ms var(--k-ease), opacity 160ms ease; }
 .reveal > div { min-height: 0; overflow: hidden; }
-.reply:focus-within .reveal, .reveal[data-open] { grid-template-rows: 1fr; opacity: 1; }
+.reveal[data-open] { grid-template-rows: 1fr; opacity: 1; }
 
 /* Menus: the @ list, ⋯, the panel's filter and your name. They sit above the panel. */
 .menu { position: fixed; z-index: 2; left: 0; top: 0; min-width: 136px; padding: 4px; border-radius: 8px; background: var(--k-bg); box-shadow: var(--k-shadow);
@@ -226,23 +236,11 @@ export const CSS = `
 .ib.on-dot::after { content: ""; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 999px; background: var(--k-pink); box-shadow: 0 0 0 1.5px var(--k-bg); }
 .me-btn { width: 28px; height: 28px; border-radius: 999px; display: flex; align-items: center; justify-content: center; transition: background-color 140ms ease; }
 .me-btn:hover { background: var(--k-hover); }
-.p-home { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-/* Going between the list and a thread (see slide() in panel.ts): both pages share the panel for a moment. */
-.panel.paging { overflow: hidden; transition: opacity 160ms ease, translate 260ms var(--k-ease), scale 260ms var(--k-ease), box-shadow 200ms ease, height 320ms cubic-bezier(.32,.72,0,1); }
-.p-home[data-out], .p-thread[data-out] { pointer-events: none; }
-/* While the height eases, the pages keep their own size and the panel clips them: nothing inside reflows or moves. */
-.panel.paging > .p-home, .panel.paging > .p-thread { flex: none; }
-.p-home[data-out="forward"], .p-thread[data-out="forward"] { animation: lx-page-out-left 180ms var(--k-ease-in) both; }
-.p-home[data-out="back"], .p-thread[data-out="back"] { animation: lx-page-out-right 180ms var(--k-ease-in) both; }
-.p-home[data-in="forward"], .p-thread[data-in="forward"] { animation: lx-page-in-right 320ms cubic-bezier(.32,.72,0,1) 50ms both; }
-.p-home[data-in="back"], .p-thread[data-in="back"] { animation: lx-page-in-left 320ms cubic-bezier(.32,.72,0,1) 50ms both; }
-@keyframes lx-page-out-left { to { opacity: 0; transform: translateX(-18px); filter: blur(1px); } }
-@keyframes lx-page-out-right { to { opacity: 0; transform: translateX(18px); filter: blur(1px); } }
-@keyframes lx-page-in-right { from { opacity: 0; transform: translateX(22px); } }
-@keyframes lx-page-in-left { from { opacity: 0; transform: translateX(-22px); } }
 .p-list { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
 .p-row { display: flex; gap: 8px; padding: 8px; border-radius: 8px; cursor: pointer; transition: background-color 120ms ease; }
 .p-row:hover, .p-row:focus-visible { background: var(--k-row); }
+/* The comment whose thread is open (Figma's selected comment): a step darker than hover, and it stays. */
+.p-row.on, .p-row.on:hover { background: rgba(0,0,0,.07); }
 .p-row:focus-visible { outline: 2px solid var(--k-pink); outline-offset: -2px; }
 .row-body { flex: 1; min-width: 0; }
 .p-row .top { display: flex; align-items: center; gap: 6px; height: 24px; }
@@ -252,9 +250,8 @@ export const CSS = `
 .p-row p.gone { color: var(--k-t3); font-style: italic; }
 .p-row.done .top b, .p-row.done p { color: var(--k-t2); }
 .unread { width: 6px; height: 6px; border-radius: 999px; background: var(--k-pink); flex: none; }
-/* Where it is: at the far end of the name line, a blue link icon and the page in grey. On hover the action takes its place. */
-.pg { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 48px; max-width: 136px; font-size: 12px; line-height: 16px; color: var(--k-t3); }
-.pg svg { color: var(--k-blue); }
+/* Where it is: at the far end of the name line, a link to its page, drawn like "2 replies". On hover the action takes its place. */
+.pg { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 48px; max-width: 136px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--k-blue); }
 .pg span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qa { display: none; margin: -2px -6px -2px auto; }
 .p-row:hover .qa, .p-row:focus-within .qa { display: inline-flex; }
@@ -262,21 +259,10 @@ export const CSS = `
 .p-row .qa.pill { height: 24px; padding: 0 8px; margin-right: -8px; }
 .reps { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--k-blue); }
 .meta { margin-top: 4px; font-size: 12px; line-height: 16px; color: var(--k-t3); }
-.p-sub { padding: 12px 8px 4px; font-size: 12px; line-height: 16px; color: var(--k-t3); }
-.empty { padding: 24px 16px 28px; text-align: center; color: var(--k-t2); }
+.empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 24px 16px 28px; text-align: center; color: var(--k-t2); }
+/* The same inbox as the toolbar button that opens this panel, quieter than the words. */
+.empty svg { color: var(--k-t3); }
 
-/* A thread inside the panel: the way back, which one of how many, ↑ ↓; then the same thread as beside a pin. */
-.p-thread { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.p-nav { display: flex; align-items: center; gap: 4px; height: 32px; flex: none; padding: 0 2px 0 0; cursor: grab; user-select: none; touch-action: none; }
-.panel.dragging .p-nav { cursor: grabbing; }
-.p-back { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px 0 4px; border-radius: 999px; font-weight: 600 !important; color: var(--k-t1) !important;
-  transition: background-color 140ms ease; }
-.p-back svg { color: var(--k-t3); }
-.p-back:hover { background: var(--k-hover); }
-.p-pos { margin: 0 4px 0 auto; font-size: 12px; line-height: 16px; color: var(--k-t3); font-variant-numeric: tabular-nums; }
-.slot { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px; }
-.slot .msgs { flex: 1; max-height: none; }
-.slot[data-shake] { animation: lx-shake 360ms cubic-bezier(.36,.07,.19,.97); }
 
 /* Panel menus. */
 .p-menu.filter { width: 176px; }
@@ -303,8 +289,40 @@ export const CSS = `
 .card[data-pop] { animation: lx-pop 180ms var(--k-ease); }
 .msg[data-new] { animation: lx-new 420ms var(--k-ease); }
 .resolve[data-tick] svg { animation: lx-tick 260ms var(--k-ease); }
+/* The CSS, the plugin's card in this layer's light colours: on top of the comment box, folded behind its head. */
+.card-head { display: flex; align-items: center; gap: 8px; height: 28px; min-width: 0; white-space: nowrap; }
+.card-head .label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font: 400 12px/16px var(--k-sans); color: var(--k-t2); }
+.card-head .label[data-dim] { color: var(--k-t3); }
+.card-head .size { display: inline-flex; align-items: center; gap: 6px; flex: none; margin-left: auto; padding-left: 8px; font: 400 11px/16px var(--k-sans); color: var(--k-t2); }
+.card-head .size svg { color: var(--k-t3); }
+.chev { display: flex; flex: none; color: var(--k-t3); transform: rotate(90deg); transition: transform 220ms var(--k-ease), color 120ms ease; }
+.css-sec { margin-bottom: 8px; }
+.css-sec[data-folded] .chev { transform: rotate(0deg); }
+.lx .css-toggle { display: block; width: 100%; text-align: left; border-radius: 6px; }
+.css-toggle:hover .chev, .css-toggle:hover .label { color: var(--k-t1); }
+.css-toggle:focus-visible { outline: 2px solid var(--k-pink); outline-offset: 2px; }
+.css { margin-top: 4px; font: 400 13px/20px var(--k-sans); color: var(--k-val); }
+.decl { display: flex; align-items: center; min-height: 28px; min-width: 0; white-space: nowrap; }
+.decl > .c-prop { flex: none; width: 96px; font: 400 12px/16px var(--k-sans); color: var(--k-t2); }
+.decl > .c-punct { display: none; }
+.decl > .val { flex: 0 0 auto; min-width: 0; max-width: calc(100% - 96px); overflow: hidden; text-overflow: ellipsis; color: var(--k-val); }
+.decl > .res { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; margin-left: 6px; color: var(--k-t3); }
+.decl > .more { flex: none; margin-left: 6px; color: var(--k-t3); }
+.decl.empty { font: 400 12px/16px var(--k-sans); color: var(--k-t3); }
+.decl.unread > .val { opacity: .8; text-decoration: underline dotted rgba(0,0,0,.3); text-underline-offset: 3px; }
+.val .tok, .val .pv { vertical-align: middle; }
+.val .sw { vertical-align: -1px; }
+.css .c-fn, .css .c-punct { color: var(--k-t3); }
+.c-approx { margin-right: 1px; color: var(--k-t2); }
+.tok { display: inline-flex; align-items: center; height: 20px; padding: 0 6px 2px; border-radius: 8px; line-height: 18px;
+  color: var(--k-tok); background: rgba(3,105,161,.06); box-shadow: inset 0 0 0 1px rgba(3,105,161,.3); }
+.sw { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin: 0 6px 0 0; vertical-align: -2px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+.pv { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.pv svg { color: var(--k-t3); flex: none; }
+.pv + .pv { margin-left: 12px; }
+
 @media (prefers-reduced-motion: reduce) {
-  .card[data-shake], .card[data-pop], .msg[data-new], .resolve[data-tick] svg, .slot[data-shake], .pin, .menu, .line, .tip[data-show] { animation: none; }
+  .card[data-shake], .card[data-pop], .msg[data-new], .resolve[data-tick] svg, .pin, .menu, .line, .tip[data-show] { animation: none; }
   .tb, .tb button, .tb .logo, .tb .row, .outline, .hint, .card, .toast, .panel, .peek, .p-row, .reveal { transition: none; }
 }
 `

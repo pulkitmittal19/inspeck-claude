@@ -11,9 +11,6 @@ import { installNetworkHold } from './hold'
 import { fileNotice } from './notice'
 import { sameOriginTop, topRunsInspeck } from './frames'
 
-/** How long Inspeck waits, once the page is parsed, for its slowest files to finish before starting anyway. */
-const LOAD_WAIT_MS = 3000
-
 type Global = { app?: App; version: string; server: string; tab: string; bind(token: string): Promise<string>; destroy(): void }
 declare global { interface Window { __INSPECK__?: Global } }
 
@@ -47,21 +44,8 @@ if (location.protocol === 'file:') {
 } else {
   /* Now, not at boot: a request already on its way when you freeze is held too. */
   installNetworkHold()
-  /* After load and a quiet moment, so we never race the app's hydration. But not only after load: one
-     image, font or tracker that never finishes would keep load from ever firing. So once the page itself
-     is parsed, a few seconds is as long as Inspeck waits for the rest. */
-  let started = false
-  const start = () => {
-    if (started) return
-    started = true
-    if ('requestIdleCallback' in window) requestIdleCallback(boot, { timeout: 1500 })
-    else setTimeout(boot, 200)
-  }
-  const fallback = () => setTimeout(start, LOAD_WAIT_MS)
-  if (document.readyState === 'complete') start()
-  else {
-    window.addEventListener('load', start, { once: true })
-    if (document.readyState === 'interactive') fallback()
-    else document.addEventListener('DOMContentLoaded', fallback, { once: true })
-  }
+  /* As soon as the page is parsed: no waiting for its images, fonts or trackers. An app that's still attaching
+     (hydrating) is safe: until the page has loaded, Inspeck sits at the end of <body> (see core/host). */
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true })
+  else boot()
 }

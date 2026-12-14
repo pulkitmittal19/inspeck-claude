@@ -173,7 +173,7 @@ export function createToolbar(ui: HTMLElement): Toolbar {
     },
     handle(e) {
       /* The pill's buttons never take the keyboard: after clicking one, F,
-         Space, Shift and I still reach the page. */
+         Space, Option and I still reach the page. */
       if (e.type === 'mousedown' && e.composedPath().some(n => n === bar)) { e.preventDefault(); return null }
       if (e.type === 'pointerdown') {
         const p = e as PointerEvent

@@ -6,7 +6,21 @@ import { visibleText } from './dom'
 /** What a note or comment remembers about its element to know it again: its tag and the start of its words; for
     words picked inside a bigger element, `part: 'words'`; for an element with no words (an icon, an image, a
     field), `cue`, what names it instead. */
-export interface Fingerprint { tag?: string; text?: string; part?: 'words'; cue?: string }
+export interface Fingerprint { tag?: string; text?: string; part?: 'words'; cue?: string; row?: string }
+
+const ROW = 'tr, [role=row], li'
+/** A row's pieces of words (cells, lines), as shown. */
+const piecesOf = (row: Element) => ((row as HTMLElement).innerText ?? row.textContent ?? '').split(/[\t\n]+/).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean)
+
+/** For a control with few words of its own, inside a row ("Edit", "⋯" in every row): the row's first piece of real
+    words that isn't the control's (a name, not a time or a number), so after a sort it's still this row's. */
+export function rowOf(el: Element): string | undefined {
+  if (visibleText(el).length > 24) return undefined
+  const row = el.parentElement?.closest(ROW)
+  if (!row) return undefined
+  const own = visibleText(el)
+  return piecesOf(row).find(p => p !== own && /\p{L}{3,}/u.test(p))?.slice(0, 40)
+}
 
 /** What names an element that shows no words: its accessible label, alt text, title, placeholder, name, the icon
     it draws (an SVG <use>), or its image file; an icon with none of its own takes the label of the control it's in
@@ -54,6 +68,11 @@ export function anchorOf(el: Element): { x: number; y: number; visible: boolean 
     "Pro plan" is still "Pro plan (most popular)" after an edit, but a row "Order #30" is never "Order #3". */
 export function same(fp: Fingerprint, el: Element): boolean {
   if (fp.tag && el.tagName.toLowerCase() !== fp.tag) return false
+  if (fp.row) {
+    const row = el.parentElement?.closest(ROW)
+    const start = fp.row.slice(0, 20)
+    if (!row || !piecesOf(row).some(p => p.startsWith(start))) return false
+  }
   if (!fp.text) return !fp.cue || cueOf(el) === fp.cue
   const now = visibleText(el)
   /* Words picked inside a bigger element (a label beside an icon): still there, anywhere in it, as whole words. */

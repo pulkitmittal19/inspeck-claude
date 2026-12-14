@@ -3,7 +3,7 @@
  * ↑ ↓ to the next one. Your name lives behind your avatar in the header. The panel moves by its header and
  * stays where you leave it. Like the rest of the widget, it never listens on its own elements: the app hands it
  * each event (`handle`). */
-import { append, clear, h } from '../core/dom'
+import { clear, h } from '../core/dom'
 import { actionOf } from '../core/router'
 import { enter, leave } from '../core/anim'
 import { replies, type Comments } from './comments'
@@ -15,16 +15,17 @@ import { ICONS, icon } from './icons'
 export interface Panel {
   readonly open: boolean
   toggle(on?: boolean): void
-  /** The comments changed: redraw what's showing. */
+  /** The comments changed, or a thread opened or closed: redraw the list (the open thread's row is selected). */
   refresh(): void
-  /** The thread in the panel closed: back to the list. */
-  back(): void
-  /** ↑ ↓ between threads while one is open in the panel; false when none is. */
+  /** ↑ ↓ between threads while one listed here is open; false when none is. */
   step(dir: -1 | 1): boolean
   /** Esc: a menu, then the panel; false when nothing was open. */
   escape(): boolean
   handle(e: Event): boolean
 }
+
+/** Set when a row loads another page: the panel opens again there (index.ts). */
+export const PANEL_AFTER_LOAD = 'inspeck-live:panel-after-load'
 
 const AGO = (iso: string) => {
   const m = Math.round((Date.now() - Date.parse(iso)) / 60_000)
@@ -46,18 +47,15 @@ export function createPanel(ui: HTMLElement, comments: Comments, me: Me, onToggl
   const head = h('div', { class: 'p-head', 'data-drag': '' }, h('h3', {}, 'Comments'), count, h('span', { class: 'spacer' }),
     h('span', { class: 'tools' }, filterBtn, meBtn, h('button', { class: 'ib', 'data-action': 'p-close', 'aria-label': 'Close comments', 'data-tip': 'Close' }, icon(ICONS.close))))
   const list = h('div', { class: 'p-list' })
-  const nav = h('div', { class: 'p-nav', hidden: true })
-  const slot = h('div', { class: 'slot' })
-  const view = h('div', { class: 'p-thread', hidden: true }, nav, slot)
-  const home = h('div', { class: 'p-home' }, head, list)
-  const panel = h('aside', { class: 'panel', hidden: true, 'aria-label': 'Comments' }, home, view)
+  /* Always the list, as in Figma: a row opens its thread beside its pin on the page, and stays selected here. */
+  const panel = h('aside', { class: 'panel', hidden: true, 'aria-label': 'Comments' }, head, list)
   const menu = h('div', { class: 'menu p-menu', hidden: true })
   ui.append(panel, menu)
 
   let isOpen = false
-  let scope: 'page' | 'all' = 'page'
+  /* Every page by default: one list of the site's comments, this page's first. */
+  let scope: 'page' | 'all' = 'all'
   let showResolved = false
-  let showing: string | null = null
   let pos: { r: number; t: number } | null = (() => { try { return JSON.parse(local.get('panel') ?? 'null') } catch { return null } })()
   let drag: { x: number; y: number; r: number; t: number } | null = null
 
@@ -71,8 +69,8 @@ export function createPanel(ui: HTMLElement, comments: Comments, me: Me, onToggl
         (away(a) ? 1 : 0) - (away(b) ? 1 : 0) ||
         Date.parse(b.messages[0].at) - Date.parse(a.messages[0].at))
   }
-  /** On this page, open, but its element isn't on screen now (another view of the page, or gone). */
-  const away = (c: LiveComment) => c.status === 'open' && c.page === comments.page && !comments.onScreen(c.id)
+  /* Open but not on screen here: in another view of this page, or on another page (so they sit under one line). */
+  const away = (c: LiveComment) => c.status === 'open' && !comments.onScreen(c.id)
   const mentionsMe = (c: LiveComment) => c.messages.some(m => m.mentions.includes(me.id))
 
   /* ---------- drawing ---------- */
@@ -82,20 +80,16 @@ export function createPanel(ui: HTMLElement, comments: Comments, me: Me, onToggl
     const items = shown()
     const open = items.filter(c => c.status === 'open').length
     count.textContent = open ? String(open) : ''
-    filterBtn.classList.toggle('on-dot', scope === 'all' || showResolved)
+    filterBtn.classList.toggle('on-dot', scope === 'page' || showResolved)
     clear(meBtn)
     meBtn.append(me.name ? avatar(me.id, me.name) : h('span', { class: 'av anon' }, icon(ICONS.user)))
-    if (showing) return
     clear(list)
     if (!items.length) {
-      list.append(h('div', { class: 'empty' }, scope === 'all' ? 'No open comments on any page.' : `No open comments on ${pageName(comments.page)}.`))
+      list.append(h('div', { class: 'empty' }, icon(ICONS.inbox, 20), scope === 'all' ? 'No open comments on any page.' : `No open comments on ${pageName(comments.page)}.`))
       return
     }
-    const firstAway = items.find(away)
-    for (const c of items) {
-      if (c === firstAway) list.append(h('div', { class: 'p-sub' }, 'Not on screen right now'))
-      list.append(row(c))
-    }
+    /* This screen's first (see shown), as one list: no heading between them. */
+    for (const c of items) list.append(row(c))
   }
 
   /** One calm row: name and time (and, across pages, the page at the far end), the comment, then how many replies.
@@ -103,7 +97,8 @@ export function createPanel(ui: HTMLElement, comments: Comments, me: Me, onToggl
   function row(c: LiveComment): HTMLElement {
     const first = c.messages[0], n = c.messages.length - 1
     const done = c.status === 'resolved'
-    return h('div', { class: done ? 'p-row done' : 'p-row', role: 'button', tabindex: '0', 'data-action': 'p-open', 'data-id': c.id },
+    const on = comments.thread === c.id
+    return h('div', { class: `p-row${done ? ' done' : ''}${on ? ' on' : ''}`, role: 'button', tabindex: '0', 'aria-current': on ? 'true' : null, 'data-action': 'p-open', 'data-id': c.id },
       done ? h('span', { class: 'avr' }, avatar(first.by.id, first.by.name), h('span', { class: 'avck' }, icon(ICONS.check, 12, 3))) : avatar(first.by.id, first.by.name),
       h('div', { class: 'row-body' },
         h('div', { class: 'top' }, h('b', {}, first.by.name), h('span', { class: 't' }, AGO(first.at)),
@@ -113,118 +108,50 @@ export function createPanel(ui: HTMLElement, comments: Comments, me: Me, onToggl
             ? h('button', { class: 'qa pill gh', 'data-action': 'p-reopen', 'data-id': c.id }, 'Reopen')
             : h('button', { class: 'qa ib', 'data-action': 'p-resolve', 'data-id': c.id, 'aria-label': 'Resolve', 'data-tip': 'Resolve' }, icon(ICONS.circleCheck))),
         first.deleted ? h('p', { class: 'gone' }, 'Comment deleted') : h('p', {}, ...comments.rich(first, c)),
-        done ? h('div', { class: 'meta' }, c.fixed ? 'Fixed by the site’s team' : 'Resolved')
+        done ? h('div', { class: 'meta' }, 'Resolved')
           : n > 0 ? h('div', { class: 'reps' }, icon(ICONS.reply, 12), replies(n)) : null))
   }
 
   /* ---------- a thread inside the panel ---------- */
 
+  /** Opens a comment where it was left: its page loads if it's another (the panel opens again there), and its
+      thread opens beside its pin; its row stays selected here. */
   function openThread(id: string): void {
     const c = comments.all.find(x => x.id === id)
     if (!c) return
     if (away(c) || c.page !== comments.page) { if (goTo(c)) return }
-    if (!comments.showIn(id, slot)) return
-    const from = showing ? null : home
-    showing = id
-    drawNav()
-    if (from) slide(from, view, 'forward')
+    comments.show(id)
+    draw()
   }
 
   /**
-   * To where a comment was left, when it isn't on screen here: another page, or this page in another view. A view
-   * kept after `#` is switched to in place (Back returns); some apps read their address only when the page loads,
-   * so if it isn't on screen a second later, that address loads. Anything else loads straight away, and the link's
-   * ?inspeck= opens the thread there. True when the page is going. Never another site. (Bringing it into view, once
-   * it's drawn, is the thread's own: see followThread in comments.)
+   * To where a comment was left, when that's another page or another `?query`: that address loads, and the link's
+   * ?inspeck= opens the thread there. True when the page is going. Never another site. A `#view` of this page, and
+   * what's open on top of it, the thread brings back itself once it opens (restore in comments); bringing it into
+   * view is the thread's too (followThread).
    */
   function goTo(c: LiveComment): boolean {
     const to = addressOf(c.url), now = addressOf(location.href)
     const path = (p: string) => p.replace(/\/+$/, '') || '/'
     if (path(to.pathname) !== path(now.pathname) || to.search !== now.search || c.page !== comments.page) {
+      /* The panel opens again on the page it's going to, with this comment selected. */
+      try { sessionStorage.setItem(PANEL_AFTER_LOAD, '1') } catch { /* not kept */ }
       location.href = linkTo(c.url, c.id)
       return true
-    }
-    if (to.hash !== now.hash) {
-      location.hash = to.hash
-      /* A second, and at least 30 frames: on a busy machine the app takes longer to draw, and so does this wait. */
-      const since = performance.now()
-      let frames = 0
-      const check = () => {
-        /* Moved on (another thread, the list, closed), or it's here: nothing more to do. Words being written in
-           its reply box stay: a load would lose them. */
-        if (showing !== c.id || comments.onScreen(c.id) || slot.querySelector('textarea')?.value.trim()) return
-        if (++frames < 30 || performance.now() - since < 1000) requestAnimationFrame(check)
-        else location.href = linkTo(c.url, c.id)
-      }
-      requestAnimationFrame(check)
     }
     return false
   }
 
-  function drawNav(): void {
-    const items = shown(), i = items.findIndex(c => c.id === showing)
-    clear(nav)
-    append(nav, [
-      h('button', { class: 'p-back', 'data-action': 'p-back' }, icon(ICONS.back, 12), 'All comments'),
-      items.length > 1 && i >= 0 ? h('span', { class: 'p-pos' }, `${i + 1} of ${items.length}`) : h('span', { class: 'spacer' }),
-      items.length > 1 ? h('button', { class: 'ib', 'data-action': 'p-prev', 'aria-label': 'Previous comment (↑)', 'data-tip': 'Previous', 'data-key': '↑' }, icon(ICONS.up)) : null,
-      items.length > 1 ? h('button', { class: 'ib', 'data-action': 'p-next', 'aria-label': 'Next comment (↓)', 'data-tip': 'Next', 'data-key': '↓' }, icon(ICONS.down)) : null,
-    ])
-    nav.hidden = false
-  }
-
-  function backToList(): void {
-    /* Once: closing the thread already brings the panel back here. */
-    if (!showing) return
-    showing = null
-    draw()
-    slide(view, home, 'back')
-  }
-
-  /* Between the list and a thread: the old page slides out and fades, the new one slides in a beat later from the
-     side it's going to, and the panel's height eases from one to the other. Like the notes widget's settings pages. */
-  let settle: (() => void) | null = null
-  function slide(from: HTMLElement, to: HTMLElement, dir: 'forward' | 'back'): void {
-    settle?.()
-    if (panel.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) { from.hidden = true; to.hidden = false; return }
-    const before = panel.offsetHeight
-    /* The old page stays where it is, out of the flow, while it goes. */
-    from.style.cssText = `position:absolute;left:${from.offsetLeft}px;top:${from.offsetTop}px;width:${from.offsetWidth}px;height:${from.offsetHeight}px`
-    from.dataset.out = dir
-    to.hidden = false
-    to.dataset.in = dir
-    panel.classList.add('paging')
-    /* The height eases on a set height, cleared after. */
-    const after = panel.offsetHeight
-    panel.style.height = `${before}px`
-    void panel.offsetHeight
-    panel.style.height = `${after}px`
-    const done = () => {
-      clearTimeout(timer)
-      panel.style.height = ''
-      from.hidden = true
-      from.style.cssText = ''
-      delete from.dataset.out
-      delete to.dataset.in
-      panel.classList.remove('paging')
-      settle = null
-    }
-    const timer = setTimeout(done, 380)
-    settle = done
-  }
-
+  /** ↑ ↓ with a thread open: the comment before or after it in the list opens. */
   function step(dir: -1 | 1): boolean {
-    if (!showing) return false
+    const now = comments.thread
     const items = shown()
-    if (items.length < 2) return true
-    const i = items.findIndex(c => c.id === showing)
-    const next = items[(i + dir + items.length) % items.length]
-    if (away(next) || next.page !== comments.page) { if (goTo(next)) return true }
-    if (!comments.showIn(next.id, slot)) return true
-    showing = next.id
-    drawNav()
+    const i = items.findIndex(c => c.id === now)
+    if (i < 0) return false
+    if (items.length > 1) openThread(items[(i + dir + items.length) % items.length].id)
     return true
   }
+
 
   /* ---------- menus: filters, and your name ---------- */
 
@@ -299,8 +226,8 @@ export function createPanel(ui: HTMLElement, comments: Comments, me: Me, onToggl
       if (e.type === 'pointerup') { drag = null; panel.classList.remove('dragging'); local.set('panel', JSON.stringify(pos)); return true }
     }
     if (!inPanel && !inMenu) return false
-    /* Moved by its header, or by the way-back line while a thread shows. */
-    if (e.type === 'pointerdown' && (path.includes(head) || path.includes(nav)) && !(path[0] as Element).closest?.('button') && (e as PointerEvent).button === 0) {
+    /* Moved by its header. */
+    if (e.type === 'pointerdown' && path.includes(head) && !(path[0] as Element).closest?.('button') && (e as PointerEvent).button === 0) {
       const p = e as PointerEvent, b = panel.getBoundingClientRect()
       drag = { x: p.clientX, y: p.clientY, r: innerWidth - b.right, t: b.top }
       panel.classList.add('dragging')
@@ -318,9 +245,6 @@ export function createPanel(ui: HTMLElement, comments: Comments, me: Me, onToggl
         case 'p-open': openThread(hit.el.dataset.id!); break
         case 'p-resolve': comments.quickStatus(hit.el.dataset.id!, 'resolved'); break
         case 'p-reopen': comments.quickStatus(hit.el.dataset.id!, 'open'); break
-        case 'p-back': comments.close(); backToList(); break
-        case 'p-prev': step(-1); break
-        case 'p-next': step(1); break
         case 'p-close': toggle(false); break
         case 'p-filter': menu.hidden || !menu.classList.contains('filter') ? showFilter() : (menu.hidden = true); break
         case 'p-me': menu.hidden || !menu.classList.contains('me') ? showMe() : (menu.hidden = true); break
@@ -335,12 +259,7 @@ export function createPanel(ui: HTMLElement, comments: Comments, me: Me, onToggl
 
   function toggle(on = !isOpen): void {
     if (on === isOpen) return
-    if (!on && showing) comments.close()
     isOpen = on
-    showing = null
-    settle?.()
-    view.hidden = true
-    home.hidden = false
     menu.hidden = true
     if (on) { panel.hidden = false; enter(panel); draw(); place() } else leave(panel, 140)
     onToggle(on)
@@ -349,8 +268,7 @@ export function createPanel(ui: HTMLElement, comments: Comments, me: Me, onToggl
   return {
     get open() { return isOpen },
     toggle,
-    refresh() { if (showing) { if (!comments.all.some(c => c.id === showing)) backToList(); else drawNav() } else draw() },
-    back() { if (showing) backToList() },
+    refresh: draw,
     step,
     escape() {
       if (!menu.hidden) { menu.hidden = true; return true }

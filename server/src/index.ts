@@ -62,7 +62,7 @@ if (OUTDATED) markOffered(OUTDATED.dir)
 
 const INSTRUCTIONS = `Inspeck lets a person hover any element of their web app to see its CSS, and click it to leave a note for you. Their notes arrive here.
 
-Each note carries the element's selector, the React component that rendered it, its key CSS exactly as written (tokens as var(--x), with the resolved value), and, for things inside a menu, the buttons that open it ("inside More › Share"). A note on a dragged area lists each element inside it (or says it's empty space) with the area's position; treat it as one request about all of them.
+Each note carries the element's selector, the React component that rendered it, its key CSS exactly as written (tokens as var(--x), with the resolved value; in a Tailwind app, the class that sets each value after it, as "class bg-blue-500"), and, for things inside a menu, the buttons that open it ("inside More › Share"). A note on a dragged area lists each element inside it (or says it's empty space) with the area's position; treat it as one request about all of them.
 
 Setting up, once per session, when you open the person's app in your browser pane:
 1. Call bind. It returns one line of JavaScript; run it in the browser pane tab showing the app. Notes from that tab now come to this session, and keep coming after reloads. If the app doesn't load Inspeck itself, the line adds it to the page only until a full reload: offer once to add it to the app (npx inspeck init --skip-plugin --yes, in development only), and never write a session token or bind(...) call into their code.

@@ -49,6 +49,9 @@ export const ElementAddress = z.looseObject({
   part: maybe(z.literal('words')),
   cue: maybe(short(300)),
   name: maybe(short(300)),
+  step: maybe(short(300)),
+  row: maybe(short(300)),
+  presses: maybe(z.array(short(80)).check(z.maxLength(10))),
 }).check(z.refine(fits(LIMITS.element), 'That element’s address is too long.'))
 
 export const AreaMember = z.object({
@@ -82,8 +85,8 @@ export const RemoveCall = z.object({ messageId: id, me: Who })
 
 /** The owner (the developer's Claude): switch an address on or off. */
 export const OriginCall = z.object({ origin: short(300), on: z.boolean() })
-/** The owner: resolve, reopen, or mark fixed. */
-export const OwnerChange = z.object({ status: maybe(z.enum(['open', 'resolved'])), fixed: maybe(z.boolean()) })
+/** The owner: resolve or reopen. */
+export const OwnerChange = z.object({ status: maybe(z.enum(['open', 'resolved'])) })
 
 /* ---------- what's kept ---------- */
 
@@ -106,7 +109,6 @@ export interface LiveComment {
   at: { x: number; y: number }
   rect: { x: number; y: number; w: number; h: number }
   status: 'open' | 'resolved'
-  fixed?: { at: string }
   messages: Message[]
 }
 

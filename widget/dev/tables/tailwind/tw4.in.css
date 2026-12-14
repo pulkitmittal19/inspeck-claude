@@ -1,0 +1,9 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+@theme { --color-brand-500: #004ce6; --color-brand-600: #003bb3; }
+@theme inline { --color-primary: var(--primary); }
+:root { --primary: #18181b; }
+@utility heading-lg { font-family: Inter, sans-serif; font-size: 1.125rem; line-height: 1.625rem; font-weight: 600; }
+@layer components { .panel { @apply bg-white p-4 rounded-lg; } }
+.legacy-box { background: #004ce6; padding: 4px 8px; color: white; }
+.Card_box__a1b2c { padding: 12px; }

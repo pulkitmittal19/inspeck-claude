@@ -10,7 +10,7 @@
  * shorthand holds a var(), the browser leaves its longhands empty, so we read
  * the shorthand's own text and take this side's part of it when we can.
  */
-import { buildIndex, matchingRules, signatureOf, UNLAYERED, type RuleIndex } from './rules'
+import { buildIndex, isArbitrary, isBase, matchingRules, signatureOf, UNLAYERED, utilityOf, type RuleEntry, type RuleIndex } from './rules'
 
 export interface Written {
   /** The property name as written, e.g. `padding` or `background`. */
@@ -21,7 +21,14 @@ export interface Written {
   source: 'inline' | 'rule' | 'attribute'
   /** Set on an ancestor and inherited (colour, font…). */
   inheritedFrom?: Element
+  /** The utility class that sets it (`bg-blue-500`), with the classes behind the Tailwind variables in its value
+      (`bg-opacity-50`); on the parent (`space-y-6`) or inherited; `plain` when one is a typed-in value (`p-[13px]`). */
+  utility?: Utility
+  /** From a rule for elements, not classes (Tailwind's preflight). */
+  base?: boolean
 }
+
+export interface Utility { name: string; where?: 'parent' | 'above'; plain?: boolean }
 
 /** Every property that can set a longhand, most specific first. */
 export const SETTERS: Record<string, string[]> = {
@@ -109,7 +116,7 @@ export function warmUp(): void {
 
 /* ---------------- winning declaration ---------------- */
 
-interface Candidate { property: string; value: string; important: boolean; inline: boolean; layer: number; spec: number; order: number; pos: number; source: Written['source'] }
+interface Candidate { property: string; value: string; important: boolean; inline: boolean; layer: number; spec: number; order: number; pos: number; source: Written['source']; entry?: RuleEntry; sel?: string }
 
 function beats(a: Candidate, b: Candidate): boolean {
   if (a.important !== b.important) return a.important
@@ -124,22 +131,53 @@ const PENDING = '\u0000pending'
 
 /** The declaration that sets `longhand` on `el` itself (not inherited), or null for the browser default. */
 export function ownWinner(el: Element, longhand: string): Written | null {
+  const w = rawWinner(el, longhand)
+  if (!w || !w.value.includes('var(--tw-')) return w
+  /* The classes behind the Tailwind variables it uses (from-blue-500 behind a gradient's stops, bg-opacity-50
+     behind a colour's alpha); then the variables that hold a number (an opacity, a reverse flag), as that number. */
+  if (w.utility) {
+    /* In the order the markup writes them (from-blue-500 to-indigo-500). */
+    const at = (n: string) => Array.prototype.indexOf.call(el.classList, n)
+    const more = traced(el, w.value, new Set([w.utility.name])).sort((a, b) => at(a) - at(b))
+    if (more.length) w.utility = { ...w.utility, name: [w.utility.name, ...more].join(' '), ...(more.some(isArbitrary) ? { plain: true } : {}) }
+  }
+  const cs = getComputedStyle(el)
+  w.value = w.value.replace(/var\((--tw-[\w-]+)(?:\s*,\s*[^()]*)?\)/g, (m, name: string) => {
+    const v = cs.getPropertyValue(name).trim()
+    return /^-?\d*\.?\d+$/.test(v) ? v : m
+  })
+  return w
+}
+
+/** The utility classes that set the Tailwind variables a value uses, and the ones those use, in order. */
+function traced(el: Element, value: string, seen: Set<string>, out: string[] = [], depth = 0): string[] {
+  if (depth > 3) return out
+  for (const m of value.matchAll(/var\((--tw-[\w-]+)/g)) {
+    const w = rawWinner(el, m[1])
+    if (!w?.utility || w.utility.where) continue
+    if (!seen.has(w.utility.name)) { seen.add(w.utility.name); out.push(w.utility.name) }
+    traced(el, w.value, seen, out, depth + 1)
+  }
+  return out
+}
+
+function rawWinner(el: Element, longhand: string): Written | null {
   const setters = SETTERS[longhand] ?? [longhand]
   let best: Candidate | null = null
   const consider = (c: Candidate) => { if (!best || beats(c, best)) best = c }
 
-  for (const { entry, spec } of matchingRules(indexFor(el), el)) {
+  for (const { entry, spec, sel } of matchingRules(indexFor(el), el)) {
     let read = false
     for (const p of setters) {
       const v = entry.style.getPropertyValue(p)
       if (!v) continue
       read = true
-      consider({ property: p, value: v.trim(), important: entry.style.getPropertyPriority(p) === 'important', inline: false, layer: entry.layer, spec, order: entry.order, pos: positionIn(entry.style, p, longhand), source: 'rule' })
+      consider({ property: p, value: v.trim(), important: entry.style.getPropertyPriority(p) === 'important', inline: false, layer: entry.layer, spec, order: entry.order, pos: positionIn(entry.style, p, longhand), source: 'rule', entry, sel })
     }
     /* Set by a shorthand made of one token (`border-bottom: var(--border)`) that won't read back: the browser
        keeps the longhand but not its text. It still wins or loses like any other; its value shows as it renders. */
     if (!read && Array.from(entry.style).includes(longhand)) {
-      consider({ property: longhand, value: PENDING, important: entry.style.getPropertyPriority(longhand) === 'important', inline: false, layer: entry.layer, spec, order: entry.order, pos: positionIn(entry.style, longhand, longhand), source: 'rule' })
+      consider({ property: longhand, value: PENDING, important: entry.style.getPropertyPriority(longhand) === 'important', inline: false, layer: entry.layer, spec, order: entry.order, pos: positionIn(entry.style, longhand, longhand), source: 'rule', entry, sel })
     }
   }
   const inline = (el as HTMLElement).style
@@ -156,8 +194,14 @@ export function ownWinner(el: Element, longhand: string): Written | null {
   }
   if (!best) return null
   const b = best as Candidate
-  if (b.value === PENDING) return { property: longhand, value: getComputedStyle(el).getPropertyValue(longhand).trim(), important: b.important, source: b.source }
-  return { property: b.property, value: b.value, important: b.important, source: b.source }
+  const value = b.value === PENDING ? getComputedStyle(el).getPropertyValue(longhand).trim() : b.value
+  const w: Written = { property: b.property, value, important: b.important, source: b.source }
+  if (b.entry && b.sel != null) {
+    const u = utilityOf(b.entry, b.sel, el)
+    if (u) w.utility = isArbitrary(u.name) ? { ...u, plain: true } : u
+    else if (isBase(b.sel)) w.base = true
+  }
+  return w
 }
 
 /** Like ownWinner, but follows inheritance up the tree for colour and type. */
@@ -170,7 +214,8 @@ export function winner(el: Element, longhand: string): Written | null {
     if (!w) continue
     /* Only if the value really arrived by inheritance: form controls get
        their colour and font from the browser's own stylesheet instead. */
-    return getComputedStyle(p).getPropertyValue(longhand) === mine ? { ...w, inheritedFrom: p } : null
+    if (getComputedStyle(p).getPropertyValue(longhand) !== mine) return null
+    return { ...w, inheritedFrom: p, ...(w.utility && !w.utility.where ? { utility: { ...w.utility, where: 'above' as const } } : {}) }
   }
   return null
 }

@@ -150,8 +150,6 @@ export class Project extends DurableObject {
     const c = await this.one(commentId)
     if (!c) return GONE
     if (call.value.status) c.status = call.value.status
-    if (call.value.fixed === true) c.fixed = { at: new Date().toISOString() }
-    if (call.value.fixed === false) delete c.fixed
     await this.save(c)
     return yes(c)
   }

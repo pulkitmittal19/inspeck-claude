@@ -13,7 +13,7 @@ const LAYER = [
   '[popover]', 'dialog', '[data-radix-popper-content-wrapper]', '[data-floating-ui-portal]', '[data-headlessui-portal]',
 ].join(',')
 /** The layers that pop up from a button, as opposed to a grid or a tree that's simply part of the page. */
-const POPUP = '[role=menu],[role=listbox],[role=dialog],[role=alertdialog],[role=tooltip],[popover],dialog'
+export const POPUP = '[role=menu],[role=listbox],[role=dialog],[role=alertdialog],[role=tooltip],[popover],dialog'
 
 /** The button that opens a layer: outside it. (A dialog is often labelled by its own title, inside it: that
     names the dialog, it doesn't open it.) */
@@ -37,7 +37,36 @@ function triggerOf(layer: Element): Element | null {
   /* Linked to nothing (a menu named only by aria-label): the one button on the page marked as having its popup open. */
   if (!layer.matches(POPUP)) return null
   const open = Array.from(document.querySelectorAll('[aria-expanded="true"][aria-haspopup]:not([aria-haspopup="false"])')).filter(b => !layer.contains(b))
-  return open.length === 1 ? open[0] : null
+  if (open.length === 1) return open[0]
+  /* Several open (a submenu: "More" and "Share" both are): the one inside another open popup is this one's. */
+  const nested = open.filter(b => b.parentElement?.closest(POPUP))
+  return nested.length === 1 ? nested[0] : null
+}
+
+/** Two names of the same button or step: the same words once numbers, punctuation and case are set aside ("2
+    duplicates found" is still "3 duplicates found" after the data changed; "Message" is still "2. Message"). */
+const words = (s: string) => s.toLowerCase().replace(/[^\p{L}\s]+/gu, ' ').replace(/\s+/g, ' ').trim()
+export const sameName = (a: string | undefined, b: string | undefined): boolean =>
+  a != null && b != null && words(a) === words(b) && words(a) !== ''
+
+/** What holds the element and opens or closes as a whole: a popup layer, or a region a button controls (a tab's
+    panel, an accordion's section: the button names it in aria-controls and says whether it's open). */
+function layerOf(from: Element | null): Element | null {
+  for (let n = from; n; n = n.parentElement) {
+    if (n.matches(LAYER)) return n
+    if (n.id && document.querySelector(`[aria-controls~="${CSS.escape(n.id)}"]:is([role=tab], [aria-expanded])`)) return n
+  }
+  return null
+}
+
+/** Which step was showing in what it's in: the step marked current; else, inside a popup (a modal, a sheet), the
+    heading at its top. Saved with a comment so it's shown on that step only. */
+export function stepOf(el: Element): string | undefined {
+  const layer = el.closest(POPUP)
+  const marked = (layer ?? document).querySelector('[aria-current="step"]')
+  if (marked && marked.getClientRects().length) return nameOf(marked)
+  const heading = layer && Array.from(layer.querySelectorAll('h1, h2, h3, h4, [role=heading]')).find(h => h.getClientRects().length)
+  return heading ? nameOf(heading) : undefined
 }
 
 export function nameOf(el: Element): string {
@@ -62,7 +91,7 @@ export function openPathOf(el: Element): OpenPath | null {
   /* Each layer once: links between them can go round in a circle (a button inside the menu it opens). */
   const seen = new Set<Element>()
   /* The element itself may be the layer (a note on a whole menu): it's inside it as much as its items are. */
-  for (let cur: Element | null = el.closest(LAYER); cur && !seen.has(cur) && seen.size < 12; cur = cur.parentElement?.closest(LAYER) ?? null) {
+  for (let cur: Element | null = layerOf(el); cur && !seen.has(cur) && seen.size < 12; cur = layerOf(cur.parentElement)) {
     seen.add(cur)
     const t = triggerOf(cur)
     if (!t) continue

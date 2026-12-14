@@ -86,3 +86,73 @@ test('labels skip utility and generated classes', () => {
   assert.equal(describe.labelOf(el('div', 'css-1x9fqa sc-bdVaJa p-200 hover:bg-x')), 'div')
   assert.equal(describe.labelOf(el('button', '', { id: 'radix-:r5:' })), 'button')
 })
+
+/* ---------- utility classes (Tailwind's) ---------- */
+
+const fakeEl = (classes, parentClasses = []) => ({
+  classList: { contains: c => classes.includes(c) },
+  parentElement: { classList: { contains: c => parentClasses.includes(c) } },
+})
+/* A rule in a Tailwind 3 stylesheet that sets one kind of thing, or in Tailwind 4's utilities layer. */
+const style = (...props) => Object.assign([...props], { length: props.length })
+const tw3 = (...props) => ({ layerName: null, sheet: { tw: true }, style: style(...props) })
+const tw4 = () => ({ layerName: 'utilities', sheet: { tw: false }, style: style('padding') })
+
+test('a utility class is the one class the rule’s last compound names, whatever comes before it', () => {
+  const name = (sel, el, entry = tw3('background-color')) => rules.utilityOf(entry, sel, el)?.name ?? null
+  assert.equal(name('.bg-blue-500', fakeEl(['bg-blue-500'])), 'bg-blue-500')
+  assert.equal(name('.hover\\:bg-blue-600:hover', fakeEl(['hover:bg-blue-600'])), 'hover:bg-blue-600')
+  assert.equal(name('.dark\\:bg-gray-800:is(.dark *)', fakeEl(['dark:bg-gray-800'])), 'dark:bg-gray-800')
+  assert.equal(name('.dark\\:bg-gray-800:where(.dark, .dark *)', fakeEl(['dark:bg-gray-800'])), 'dark:bg-gray-800')
+  assert.equal(name('.group:hover .group-hover\\:bg-x', fakeEl(['group-hover:bg-x'])), 'group-hover:bg-x')
+  assert.equal(name('.group\\/item:hover .group-hover\\/item\\:bg-x', fakeEl(['group-hover/item:bg-x'])), 'group-hover/item:bg-x')
+  assert.equal(name('.peer:checked ~ .peer-checked\\:bg-x', fakeEl(['peer-checked:bg-x'])), 'peer-checked:bg-x')
+  assert.equal(name('#app .tw-bg-blue-500', fakeEl(['tw-bg-blue-500'])), 'tw-bg-blue-500')
+  assert.equal(name('.\\!px-2', fakeEl(['!px-2'])), '!px-2')
+  assert.equal(name('.-mt-2', fakeEl(['-mt-2'])), '-mt-2')
+  assert.equal(name('.bg-blue-500\\/50', fakeEl(['bg-blue-500/50'])), 'bg-blue-500/50')
+  assert.equal(name('.bg-\\[\\#004ce6\\]', fakeEl(['bg-[#004ce6]'])), 'bg-[#004ce6]')
+  assert.equal(name('.data-\\[state\\=open\\]\\:bg-x[data-state="open"]', fakeEl(['data-[state=open]:bg-x'])), 'data-[state=open]:bg-x')
+  assert.equal(name('.\\32 xl\\:p-4', fakeEl(['2xl:p-4'])), '2xl:p-4')
+  /* Nesting, resolved: the parent comes wrapped in :is(). */
+  assert.equal(name(':is(.hover\\:bg-x):hover', fakeEl(['hover:bg-x'])), 'hover:bg-x')
+  /* Not on the element: not its class. Two classes: a component's rule. */
+  assert.equal(name('.bg-blue-500', fakeEl(['other'])), null)
+  assert.equal(name('.btn.btn-primary', fakeEl(['btn', 'btn-primary'])), null)
+})
+
+test('a rule that styles children gives the parent’s class', () => {
+  const u = (sel, entry = tw3('margin-top', 'margin-bottom')) => rules.utilityOf(entry, sel, fakeEl([], ['space-y-6', '*:p-2']))
+  assert.deepEqual(u('.space-y-6 > :not([hidden]) ~ :not([hidden])'), { name: 'space-y-6', where: 'parent' })
+  assert.deepEqual(u(':where(.space-y-6 > :not(:last-child))', tw4()), { name: 'space-y-6', where: 'parent' })
+  assert.deepEqual(u('.\\*\\:p-2 > *', tw3('padding')), { name: '*:p-2', where: 'parent' })
+  assert.equal(u('.other > *'), null)
+})
+
+test('only utility rules count: one kind of thing in Tailwind 3, the utilities layer in Tailwind 4', () => {
+  const el = fakeEl(['x', 'Card_box__a1b2c', '_a1b2c', 'css-1x2y3z'])
+  assert.ok(rules.utilityOf(tw3('padding-left', 'padding-right'), '.x', el))
+  assert.ok(rules.utilityOf(tw3('font-family', 'font-size', 'line-height', 'font-weight'), '.x', el), 'a type class of the project’s own')
+  assert.ok(rules.utilityOf(tw3('--tw-gradient-from', '--tw-gradient-stops'), '.x', el), 'only Tailwind’s variables')
+  assert.equal(rules.utilityOf(tw3('background-color', 'padding-left', 'color'), '.x', el), null, 'a component (@apply, daisyUI)')
+  assert.equal(rules.utilityOf({ layerName: null, sheet: { tw: false }, style: style('padding') }, '.x', el), null, 'not Tailwind’s stylesheet')
+  assert.equal(rules.utilityOf({ layerName: 'components', sheet: { tw: false }, style: style('padding') }, '.x', el), null)
+  assert.ok(rules.utilityOf({ layerName: 'tailwind.utilities', sheet: { tw: false }, style: style('padding') }, '.x', el))
+  for (const c of ['Card_box__a1b2c', '_a1b2c', 'css-1x2y3z']) assert.equal(rules.utilityOf(tw3('padding'), `.${c}`, el), null, c)
+})
+
+test('a typed-in value is told from a theme one, past variants and before an opacity', () => {
+  for (const n of ['bg-[#004ce6]', 'p-[13px]', 'bg-[#004CE6]/10', 'md:w-[calc(100%-2rem)]', 'bg-(--brand)', '[mask-type:luminance]', 'hover:!text-[13px]'])
+    assert.ok(rules.isArbitrary(n), n)
+  for (const n of ['bg-blue-500', 'bg-blue-500/50', 'bg-blue-500/[.37]', 'data-[state=open]:bg-blue-500', 'supports-[display:grid]:grid', '[&>svg]:size-4', '-mt-2', '!px-2', 'px-2!'])
+    assert.ok(!rules.isArbitrary(n), n)
+})
+
+test('rules for elements, not classes, are defaults', () => {
+  assert.ok(rules.isBase('*'))
+  assert.ok(rules.isBase('button'))
+  assert.ok(rules.isBase('[type="button"]'))
+  assert.ok(!rules.isBase('.px-3'))
+  assert.ok(!rules.isBase('#save'))
+  assert.ok(!rules.isBase('button.btn'))
+})

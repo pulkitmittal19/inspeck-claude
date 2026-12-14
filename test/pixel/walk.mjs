@@ -77,7 +77,9 @@ async function check(page, label) {
     for (const t of root.querySelectorAll('.p-row .top, .msg .who')) {
       if (!t.getClientRects().length) continue
       const r = t.getBoundingClientRect()
-      for (const c of t.children) { const b = c.getBoundingClientRect(); if (b.width && b.right > r.right + 4.5) out.push(`overflows its line: "${c.textContent.slice(0, 30)}"`) }
+      /* Icon buttons pulled out on purpose (a negative right margin, so their icon's ink meets the content edge) may
+         reach that far, no further. */
+      for (const c of t.children) { const b = c.getBoundingClientRect(), pulled = Math.max(0, -parseFloat(getComputedStyle(c).marginRight) || 0); if (b.width && b.right > r.right + 4.5 + pulled) out.push(`overflows its line: "${c.textContent.slice(0, 30)}" (${c.className})`) }
     }
     /* Long words never push a card wider than itself. */
     for (const e of root.querySelectorAll('.card, .panel')) if (e.getClientRects().length && e.scrollWidth > e.clientWidth + 1) out.push(`${e.className} scrolls sideways`)

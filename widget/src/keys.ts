@@ -9,7 +9,7 @@ export function isToggleKey(e: KeyboardEvent): boolean {
   return e.key === 'i' || e.key === 'I' || (e.key.length === 1 && !/^[a-z]$/i.test(e.key) && e.code === 'KeyI')
 }
 
-/** A key's name for matching a keycap to the key being pressed: "i", "shift", "enter", "space". */
+/** A key's name for matching a keycap to the key being pressed: "i", "alt", "enter", "space". */
 export const keyName = (e: KeyboardEvent) => (e.key === ' ' ? 'space' : e.key.toLowerCase())
 
 /** A key as a keycap; `k` is the keyName it lights up for. */
@@ -32,7 +32,7 @@ export const SHORTCUTS: Row[] = [
   { label: 'Turn Inspeck on or off', keys: [['I', 'i']] },
   { label: 'Leave a note', pointer: 'Click' },
   { label: 'CSS on hover', keys: [['C', 'c']] },
-  { label: 'Measure spacing', keys: [['⇧', 'shift']], hold: true },
+  { label: 'Measure spacing', keys: [['⌥', 'alt']], hold: true },
   { label: 'Parent or child', keys: [['↑', 'arrowup'], ['↓', 'arrowdown']] },
   { label: 'Freeze the page', keys: [['F', 'f'], ['P', 'p']], or: true },
   { label: 'Open a menu', keys: [['Space', 'space']], hold: true },

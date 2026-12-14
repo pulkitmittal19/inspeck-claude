@@ -30,7 +30,8 @@ export function cloudStore(api: string, project: string): CloudStore {
       })
     } catch { throw new Error(OFFLINE) }
     const data = await res.json().catch(() => null) as (T & { error?: string }) | null
-    if (!res.ok) throw new Error(data?.error ?? OFFLINE)
+    /* With its status, so a reply to a comment deleted meanwhile (404) can say so. */
+    if (!res.ok) throw Object.assign(new Error(data?.error ?? OFFLINE), { status: res.status })
     return data as T
   }
 

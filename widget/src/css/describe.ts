@@ -7,11 +7,10 @@
  *   background: #17171C;
  */
 import { splitList, unreadableCss } from './rules'
-import { visibleText } from '../core/dom'
 import { labelOf } from '../core/label'
 /* Named here too, as it always was: the CSS card's callers and tests reach it through describe. */
 export { labelOf }
-import { logicalPart, ownWinner, parts, sideOf, winner, type Written } from './cascade'
+import { logicalPart, ownWinner, parts, sideOf, winner, type Utility, type Written } from './cascade'
 
 export type Kind = 'control' | 'text' | 'image' | 'box'
 
@@ -22,6 +21,9 @@ export interface Line {
   resolved?: string
   /** Set by a stylesheet Inspeck couldn't read: `value` is what renders, not what's written. */
   unread?: boolean
+  /** The utility classes that set it (`py-1.5 px-3`), when every part of it comes from one. The card shows them
+      as its token; `value` stays the CSS as written, for Copy and for checking. */
+  utility?: Utility
 }
 
 export interface Description {
@@ -124,6 +126,41 @@ function line(prop: string, written: string, computed: string): Line {
   return writtenUsesLogic(value) && resolved && resolved !== value ? { prop, value, resolved } : { prop, value }
 }
 
+/**
+ * The classes behind a line made of parts (four sides, a border's width and colour), in order, when each part is
+ * set by one; a part nobody set, or a default for all elements (preflight's 0, a border's style), doesn't count.
+ * Any other part (a hand-written rule, an inline style) and the line has none: it reads as written, as before.
+ */
+function classes(ws: Array<Written | null | undefined>, quiet: (i: number) => boolean = () => false): Utility | undefined {
+  const names: string[] = []
+  let where: Utility['where'] | null = null, plain = false
+  for (let i = 0; i < ws.length; i++) {
+    const w = ws[i]
+    if (!w) continue
+    if (!w.utility) { if (w.base && quiet(i)) continue; return }
+    if (where !== null && where !== (w.utility.where ?? undefined)) return
+    where = w.utility.where ?? undefined
+    plain ||= !!w.utility.plain
+    for (const n of w.utility.name.split(' ')) if (!names.includes(n)) names.push(n)
+  }
+  if (!names.length) return
+  return { name: names.join(' '), ...(where ? { where } : {}), ...(plain ? { plain } : {}) }
+}
+
+const withClasses = (l: Line, u: Utility | undefined): Line => u ? { ...l, utility: u } : l
+
+/** A line as CSS, its classes after it as a comment: what Copy gives, and the card's tip. Still pastes as CSS. */
+export const declText = (l: Line): string => `${l.prop}: ${l.value};${l.utility ? ` /* ${l.utility.name} */` : ''}`
+
+/** A line's classes for a note: `space-y-6 (on the parent)`. */
+export const classText = (u: Utility): string => u.name + (u.where === 'parent' ? ' (on the parent)' : u.where === 'above' ? ' (inherited)' : '')
+
+/** Where a line's classes are, when not on the element itself. */
+export const classNote = (l: Line): string | null =>
+  l.utility?.where === 'parent' ? `${l.utility.name.includes(' ') ? 'These classes are' : 'This class is'} on the parent element`
+    : l.utility?.where === 'above' ? 'Inherited from an element above' : null
+const zero = (v: string) => /^0(px)?( 0(px)?)*$/.test(v.trim())
+
 /** What a line's property compares by: the computed shorthand, or the colour for a background. */
 const shownProp = (prop: string) => (prop === 'background' ? 'background-color' : prop)
 
@@ -183,11 +220,12 @@ function boxLine(el: Element, cs: CSSStyleDeclaration, base: 'padding' | 'margin
   const winners = SIDES.map(s => ownWinner(el, `${base}-${s}`))
   /* All four from one shorthand: show it exactly as written. */
   const w0 = winners[0]
+  const u = classes(winners, i => zero(computed[i]))
   if (w0 && w0.property === base && winners.every(w => w && w.property === base && w.value === w0.value)) {
-    return line(base, w0.value, compress(computed))
+    return withClasses(line(base, w0.value, compress(computed)), u)
   }
   const written = compress(SIDES.map((s, i) => pieceOf(el, winners[i], base, s, computed[i])))
-  return line(base, written, compress(computed))
+  return withClasses(line(base, written, compress(computed)), u)
 }
 
 function radiusLine(el: Element, cs: CSSStyleDeclaration): Line | null {
@@ -196,8 +234,9 @@ function radiusLine(el: Element, cs: CSSStyleDeclaration): Line | null {
   if (computed.every(v => v === '0px')) return null
   const winners = corners.map(c => ownWinner(el, `border-${c}-radius`))
   const w0 = winners[0]
+  const u = classes(winners, i => zero(computed[i]))
   if (w0 && w0.property === 'border-radius' && winners.every(w => w && w.property === 'border-radius' && w.value === w0.value)) {
-    return line('border-radius', w0.value, compress(computed))
+    return withClasses(line('border-radius', w0.value, compress(computed)), u)
   }
   const written = corners.map((_, i) => {
     const w = winners[i]
@@ -205,7 +244,7 @@ function radiusLine(el: Element, cs: CSSStyleDeclaration): Line | null {
     if (w.property === 'border-radius') return sideOf(w.value, (['top', 'right', 'bottom', 'left'] as Side[])[i], el) ?? computed[i]
     return w.value
   })
-  return line('border-radius', compress(written), compress(computed))
+  return withClasses(line('border-radius', compress(written), compress(computed)), u)
 }
 
 /* ---------------- single properties ---------------- */
@@ -242,9 +281,9 @@ function simple(el: Element, cs: CSSStyleDeclaration, longhand: string, opts: { 
   /* The `font` shorthand won: show just this longhand's part of it. */
   if (w.property === 'font') {
     const part = fontPart(w.value, longhand)
-    return part ? line(longhand, part, computed) : { prop: longhand, value: clean(computed) }
+    return part ? withClasses(line(longhand, part, computed), w.utility) : { prop: longhand, value: clean(computed) }
   }
-  return line(w.property, w.value, computed)
+  return withClasses(line(w.property, w.value, computed), w.utility)
 }
 
 const transparent = (v: string) => /^(transparent|rgba\(0, 0, 0, 0\))$/.test(v.trim())
@@ -256,16 +295,18 @@ function backgroundLine(el: Element, cs: CSSStyleDeclaration): Line | null {
   /* Gradients or images on top: they are what you see, so they lead, then the
      colour under them. The card shows the first layer and how many more. */
   if (img && img !== 'none') {
-    const written = ownWinner(el, 'background-image')?.value ?? clean(img)
+    const iw = ownWinner(el, 'background-image')
+    const written = iw?.value ?? clean(img)
     /* A layer that is only a colour reads back as an empty image (`initial`, `none`): drop those. */
     const layers = splitList(written).filter(l => !/^(initial|none)$/.test(l))
     const under = transparent(cs.backgroundColor) ? null : (w?.value ?? clean(cs.backgroundColor))
     /* No resolved value after it: written out, a gradient is as long as the value itself. */
-    return { prop: 'background', value: hex(unplumb([...layers, ...(under ? [under] : [])].join(', '))) }
+    const l: Line = { prop: 'background', value: hex(unplumb([...layers, ...(under ? [under] : [])].join(', '))) }
+    return iw ? withClasses(l, classes([iw, under ? w : null])) : l
   }
   if (!w) return { prop: 'background', value: clean(cs.backgroundColor) }
   /* Designers say "background"; the colour longhand and the shorthand read the same here. */
-  return line('background', w.value, cs.backgroundColor)
+  return withClasses(line('background', w.value, cs.backgroundColor), w.utility)
 }
 
 const BORDER_STYLE = /^(none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset)$/
@@ -289,15 +330,17 @@ function borderSide(el: Element, cs: CSSStyleDeclaration, side: Side, label: str
   const width = cs.getPropertyValue(`border-${side}-width`), style = cs.getPropertyValue(`border-${side}-style`), color = cs.getPropertyValue(`border-${side}-color`)
   const computed = `${px(width)} ${style} ${color}`
   const ww = ownWinner(el, `border-${side}-width`), cw = ownWinner(el, `border-${side}-color`)
+  /* `border` sets the width; its colour may be the default every element gets (preflight's). */
+  const u = classes([ww, cw], i => i === 1)
   /* One shorthand sets it all: as written. */
   if (ww && cw && ww.property === cw.property && ww.value === cw.value && /^border(-(top|right|bottom|left))?$/.test(ww.property) && !parts(ww.value).some(p => WIDE_KEYWORD.test(p))) {
-    return line(label, ww.value, computed)
+    return withClasses(line(label, ww.value, computed), u)
   }
   /* Width and colour from different places (a later border-color over a shorthand's): each as written. */
   const w = !ww ? null : ww.property === `border-${side}-width` ? ww.value : ww.property === 'border-width' ? sideOf(ww.value, side, el) : widthIn(ww.value)
   const c = !cw ? null : cw.property === `border-${side}-color` ? cw.value : cw.property === 'border-color' ? sideOf(cw.value, side, el) : colorIn(cw.value)
   const keep = (v: string | null) => !!v && !WIDE_KEYWORD.test(v)
-  return line(label, `${keep(w) ? w : px(width)} ${style} ${keep(c) ? c : clean(color)}`, computed)
+  return withClasses(line(label, `${keep(w) ? w : px(width)} ${style} ${keep(c) ? c : clean(color)}`, computed), u)
 }
 
 function gapLine(el: Element, cs: CSSStyleDeclaration): Line | null {
@@ -305,8 +348,11 @@ function gapLine(el: Element, cs: CSSStyleDeclaration): Line | null {
   if (parseFloat(cs.rowGap) === 0 && parseFloat(cs.columnGap) === 0) return null
   const w = ownWinner(el, 'column-gap')
   const computed = cs.rowGap === cs.columnGap ? cs.rowGap : `${cs.rowGap} ${cs.columnGap}`
-  if (!w) return { prop: 'gap', value: px(computed) }
-  return line(w.property === 'gap' ? 'gap' : 'column-gap', w.value, computed)
+  /* Its classes are both gaps' (gap-x-2 gap-y-4); a row gap alone (gap-y-4) has its own. */
+  const u = classes([ownWinner(el, 'row-gap'), w], i => parseFloat(i ? cs.columnGap : cs.rowGap) === 0)
+  if (!w) return withClasses({ prop: 'gap', value: px(computed) }, u)
+  /* The line reads the column gap as written. */
+  return withClasses(line(w.property === 'gap' ? 'gap' : 'column-gap', w.value, computed), u)
 }
 
 function displayLine(cs: CSSStyleDeclaration): Line | null {

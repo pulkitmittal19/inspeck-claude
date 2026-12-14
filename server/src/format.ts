@@ -44,6 +44,8 @@ const CssLine = z.object({
   property: z.string().max(60),
   value: z.string().max(300),
   resolved: z.string().max(160).optional(),
+  /** The utility classes that set it (Tailwind's), e.g. `bg-blue-500`, `space-y-6 (on the parent)`. */
+  class: z.string().max(200).optional(),
 })
 export type CssLine = z.infer<typeof CssLine>
 
@@ -297,7 +299,7 @@ export function render(c: Comment): string {
     lines.push(row('code', `not given by the page: search the project for ${by.join(', then ')}`))
   }
   for (const l of c.css ?? []) {
-    lines.push(row('css', `${l.property}: ${l.value};${l.resolved ? `   ${l.resolved}` : ''}`))
+    lines.push(row('css', `${l.property}: ${l.value};${l.resolved ? `   ${l.resolved}` : ''}${l.class ? `   class ${l.class}` : ''}`))
   }
 
   for (const group of GROUPS) {

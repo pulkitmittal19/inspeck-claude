@@ -40,8 +40,6 @@ export interface LiveComment {
   at: PlaceOnPage['at']
   rect: PlaceOnPage['rect']
   status: 'open' | 'resolved'
-  /** Marked fixed by the site's developer (through Claude): live after their next deploy. */
-  fixed?: { at: string }
   /** The comment first, then its replies. */
   messages: Message[]
 }
@@ -95,7 +93,7 @@ export function memoryStore(key: string): CommentStore {
   const change = (id: string, fn: (c: LiveComment, s: Saved) => LiveComment | null): LiveComment | null => {
     const s = load()
     const i = s.comments.findIndex(c => c.id === id)
-    if (i < 0) throw new Error('That comment is gone.')
+    if (i < 0) throw Object.assign(new Error('That comment is gone.'), { status: 404 })
     const next = fn(structuredClone(s.comments[i]), s)
     if (next) s.comments[i] = next; else s.comments.splice(i, 1)
     save(s)

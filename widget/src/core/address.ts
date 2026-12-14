@@ -4,9 +4,9 @@
  * CSS card's label and lines, a component name from a dev build) stays with that widget. */
 import { selectorFor } from './selector'
 import { visibleText } from './dom'
-import { openPathOf } from './transient'
+import { openPathOf, stepOf } from './transient'
 import { textRect } from './pick'
-import { anchorOf, cueOf } from './refind'
+import { anchorOf, cueOf, rowOf } from './refind'
 import { labelOf } from './label'
 import { unionOf, type Box } from './area'
 
@@ -22,6 +22,12 @@ export interface ElementAddress {
   part?: 'words'
   /** For an element with no words: what names it (see cueOf). */
   cue?: string
+  /** The step showing in what it's in, when there is one (see stepOf). */
+  step?: string
+  /** For a control in a row: the row's words (see rowOf). */
+  row?: string
+  /** Inside something with steps: the buttons pressed in it that moved it on a step, in order (live comments). */
+  presses?: string[]
 }
 
 export interface PlaceOnPage {
@@ -42,6 +48,8 @@ export function addressOf(el: Element, words: Text | null = null): { element: El
       ...(visible ? { text: visible.slice(0, 120) } : {}),
       ...(words ? { part: 'words' as const } : visible ? {} : (c => (c ? { cue: c } : {}))(cueOf(el))),
       ...(openPathOf(el) ?? {}),
+      ...(s => (s ? { step: s } : {}))(stepOf(el)),
+      ...(r => (r ? { row: r } : {}))(rowOf(el)),
     },
     /* Where the marker sits: the top-right corner, or the end of a line of text. */
     at: (({ x, y }) => ({ x: Math.round(x + scrollX), y: Math.round(y + scrollY) }))(anchorOf(el)),

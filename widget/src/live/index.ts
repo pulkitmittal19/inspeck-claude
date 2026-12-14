@@ -3,6 +3,7 @@
 import { LiveApp } from './app'
 import { cloudStore } from './cloud'
 import { allowedHere, API, linkedComment, PROJECT, STORE, VERSION } from './env'
+import { PANEL_AFTER_LOAD } from './panel'
 import { loadMe } from './me'
 import { type CommentStore, memoryStore } from './store'
 
@@ -29,7 +30,14 @@ async function boot(): Promise<void> {
   window.__INSPECK_LIVE__ = { version: VERSION, app }
   /* A link to one comment (⋯ › Copy link): open Inspeck on its thread. */
   const linked = linkedComment()
-  if (linked) { app.setOpen(true); app.comments.show(linked) }
+  if (linked) {
+    app.setOpen(true)
+    /* Opened from the comments panel on another page: the panel opens here too, the comment selected in it. */
+    let fromPanel = false
+    try { fromPanel = sessionStorage.getItem(PANEL_AFTER_LOAD) === '1'; sessionStorage.removeItem(PANEL_AFTER_LOAD) } catch { /* not kept */ }
+    if (fromPanel) app.panel.toggle(true)
+    app.comments.show(linked)
+  }
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => void boot(), { once: true })

@@ -20,7 +20,7 @@ const browser = await pw[ENGINE].launch()
 const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 })).newPage()
 await page.route(`${SITE}/**`, r => { const p = new URL(r.request().url()).pathname; return p === '/public/live.js' ? r.fulfill({ body: readFileSync(process.env.LIVE || join(cloud, 'public/live.js')), contentType: 'text/javascript' }) : r.fulfill({ body: readFileSync(join(cloud, 'dev/northstar.html'), 'utf8'), contentType: 'text/html' }) })
 await page.addInitScript(({ KEY, seed }) => { localStorage.setItem(KEY, JSON.stringify({ comments: seed, secrets: {} })); localStorage.setItem('inspeck-live:hinted', '1') }, { KEY, seed })
-await page.addInitScript({ path: new URL('./audit.js', import.meta.url).pathname })
+await page.addInitScript({ path: decodeURIComponent(new URL('./audit.js', import.meta.url).pathname) })
 await page.goto(`${SITE}/dev/northstar.html`); await page.waitForFunction(() => !!window.__INSPECK_LIVE__?.app)
 const L = page.locator('inspeck-live')
 const all = new Set()
@@ -45,14 +45,14 @@ const q = await page.locator('.faq .q b').first().boundingBox()
 await page.mouse.move(q.x + 5, q.y + 5); await page.waitForTimeout(150); await page.mouse.click(q.x + 5, q.y + 5)
 await page.keyboard.type('Say when'); await away()
 await audit('composer', [
-  ['composer: arrow right edge = field right edge', '.composer .well', 'right', '.composer .send', 'right'],
+  /* The send arrow sits inside the field, 6px in from its end (as far as from the field's top and bottom). */
+  ['composer: arrow 6px inside the field\'s right edge', '.composer .well', 'right', '.composer .send', 'right', -6],
   ['composer: field 12 in from the card', '.composer', 'left', '.composer .well', 'left', 12],
 ])
 await page.keyboard.press('Enter')
 await audit('name step', [
   ['name: hint starts with the question', '.s2-q', 'left', '.s2-hint', 'left'],
   ['name: field starts with the question', '.s2-q', 'left', '.step2 .well', 'left'],
-  ['name: quote starts with the question', '.s2-q', 'left', '.s2-quote', 'left'],
   ['name: Back text starts with the question', '.s2-q', 'left', '[data-action="name-back"]', 'textLeft'],
   ['name: Post right = field right', '.step2 .well', 'right', '[data-action="name-post"]', 'right'],
 ])
@@ -60,7 +60,7 @@ await page.keyboard.type('Rahul'); await page.keyboard.press('Enter'); await awa
 await audit('thread', THREAD)
 await L.locator('[data-field="reply"]').click(); await page.keyboard.type('Hi @S')
 await audit('reply + mention', [...THREAD,
-  ['reply: arrow right = field right', '.reply .well', 'right', '.reply .send', 'right'],
+  ['reply: arrow 6px inside the field\'s right edge', '.reply .well', 'right', '.reply .send', 'right', -6],
   ['mention list starts at the field', '.reply .well', 'left', '.mentions', 'left'],
 ])
 await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
@@ -88,8 +88,8 @@ await audit('row hover', [['rows: Resolve icon ends at the content edge', '.p-ro
 await L.locator('.p-row.done').first().hover()
 await audit('resolved row hover', [['rows: Reopen text ends at the content edge', '.p-row:hover .row-body', 'right', '.p-row:hover .qa', 'textRight']])
 await L.locator('.p-row:not(.done)').first().click(); await away()
-await audit('panel thread', [...THREAD, ['nav: the chevron (its ink, 3.9 into its box) starts at the avatars', '.p-back svg', 'left', '.msg > .av', 'left', 4],
-  ['nav: down icon ends at the content edge', '.msg:first-child p', 'right', '[data-action="p-next"] svg', 'right']])
+/* The panel's thread has no back or up/down buttons any more (the list beside it is the way between threads). */
+await audit('panel thread', THREAD)
 await page.keyboard.press('Escape')
 await L.locator('[data-action="p-me"]').click()
 await audit('me menu', [['me: field starts with the title', '.me-title', 'left', '.p-menu .well', 'left'], ['me: Save right = field right', '.p-menu .well', 'right', '[data-action="p-me-save"]', 'right']])

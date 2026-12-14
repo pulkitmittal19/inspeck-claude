@@ -22,7 +22,7 @@ css      padding: 8px 14px;
 css      border-radius: var(--radius-200);   8px
 ```
 
-`css` lines are the element's key declarations **exactly as the code writes them**: a token shows as `var(--x)` with its resolved value after it; a bare number means the code has a raw value there. `inside` appears only for elements in a menu or popover: the buttons that open it.
+`css` lines are the element's key declarations **exactly as the code writes them**: a token shows as `var(--x)` with its resolved value after it; a bare number means the code has a raw value there. In a Tailwind app a line ends with the classes that set it (`class bg-blue-500`, `class py-1.5 px-3`, `class space-y-6 (on the parent)`): that's what to change in the markup. A class with a typed-in value (`bg-[#004ce6]`) is a raw value too. `inside` appears only for elements in a menu or popover: the buttons that open it.
 
 ## Setting up (once per session)
 
@@ -127,7 +127,7 @@ No `/inspeck:start` and no linking is needed: a note finds its chat by itself (t
 
 **How do I open a menu while Inspeck is on?** Hold **Space** and click: clicks go to the app while Space is held. **F** freezes the page so tooltips and hover states stay put.
 
-**Shortcuts?** I on/off · click note · drag note an area · C CSS on hover · hold Shift spacing · ↑ ↓ parent/child · F freeze · hold Space click through · Esc close. All in Settings › Keyboard shortcuts.
+**Shortcuts?** I on/off · click note · drag note an area · C CSS on hover · hold Option spacing · ↑ ↓ parent/child · F freeze · hold Space click through · Esc close. All in Settings › Keyboard shortcuts.
 
 **Settings?** Auto-send, how sizes and colours are shown on the card (*As is*, the way the code writes each, or px/rem and hex/rgb/oklch; notes to you always carry the code as written), Keyboard shortcuts. Speaking a note: the mic in the note box (macOS 26+, on-device).
 

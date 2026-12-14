@@ -3,6 +3,7 @@
 import { api, onServerUpdated, type GroupMember, type Note } from './api'
 import { createCard, type Card } from './card'
 import { warmUp } from './css/cascade'
+import { classText } from './css/describe'
 import { borrowSheetsWith } from './css/rules'
 import { framedByInspeck, peerIn, reachFrame, reachFrames } from './frames'
 import { h, isEditable, typingOnPage } from './core/dom'
@@ -71,9 +72,9 @@ export class App {
   private frost: HTMLDivElement
   /** Over a frame from another site, which takes the pointer from the page: catches it for Inspeck instead. */
   private shield: HTMLDivElement
-  /** Shift is held: show the hovered element's spacing. */
-  private shift = false
-  /** Where Shift went down: measured on its own, and the far end of every distance after. */
+  /** Option is held: show the hovered element's spacing. */
+  private measuring = false
+  /** Where Option went down: measured on its own, and the far end of every distance after. */
   private measureFrom: Element | null = null
   open = false
   /** Held Space: presses go to the app, so you can open a menu to comment inside it. */
@@ -170,7 +171,7 @@ export class App {
       /* A tooltip that faded out from under the pointer: let go of it. */
       if (el === this.overlay && !this.pinned && !paints(el)) { this.overlay = null; this.raw = null; this.schedulePick(); return }
       this.card.place(r)
-      if (this.shift) this.measure(el)
+      if (this.measuring) this.measure(el)
     })
     /* After the outline, so the numbers sit on top of its line. */
     this.spacing = createSpacing(this.host.ui)
@@ -343,7 +344,7 @@ export class App {
       /* Notes mode: just the outline. The CSS comes with the note, folded. */
       if (this.cssOnHover) {
         this.card.showHover(el, this.textPick)
-        if (this.shift) this.card.el.hidden = true
+        if (this.measuring) this.card.el.hidden = true
       } else if (this.card.mode === 'hover') this.card.hide()
       this.outline.show(el, this.textPick)
     } else {
@@ -545,7 +546,7 @@ export class App {
       element: { ...element, ...(d?.component ? { trail: [d.component] } : {}), ...(d ? { name: d.label } : {}) },
       at,
       rect,
-      css: (d?.lines ?? []).map(l => ({ property: l.prop, value: l.value, ...(l.resolved ? { resolved: l.resolved } : {}) })),
+      css: (d?.lines ?? []).map(l => ({ property: l.prop, value: l.value, ...(l.resolved ? { resolved: l.resolved } : {}), ...(l.utility ? { class: classText(l.utility) } : {}) })),
     }
   }
 
@@ -558,7 +559,7 @@ export class App {
       if (e.type === 'pointermove') {
         const p = e as PointerEvent
         this.pointer = { x: p.clientX, y: p.clientY }
-        this.syncShift(p)
+        this.syncMeasuring(p)
         this.schedulePick()
         if (this.pointerMove(p)) return
       } else if (e.type === 'pointerdown' && (e as PointerEvent).button === 0) {
@@ -591,9 +592,9 @@ export class App {
       case 'keyup': return this.onKeyUp(e as KeyboardEvent) ?? (this.freeze.active ? 'stop' : undefined)
     }
     if (e.type === 'blur' && e.target === window) {
-      this.setShift(false)
+      this.setMeasuring(false)
       if (this.through) this.setThrough(false)
-      for (const k of ['shift', 'space']) this.settings.key(k, false)
+      for (const k of ['alt', 'space']) this.settings.key(k, false)
     }
     if (!this.open) return
 
@@ -606,7 +607,7 @@ export class App {
     if (e.type === 'pointermove') {
       const p = e as PointerEvent
       this.pointer = { x: p.clientX, y: p.clientY }
-      this.syncShift(p)
+      this.syncMeasuring(p)
       if (this.pointerMove(p)) return 'swallow'
       this.schedulePick()
       return this.freeze.active ? 'stop' : undefined
@@ -662,9 +663,9 @@ export class App {
     /* Typing in Inspeck's own fields is typing. Anywhere else in it (after
        clicking the pill, say), keys are shortcuts as on the page. */
     if (inside && isEditable(e.composedPath()[0] as Element)) return
-    /* Shift on its own types nothing, so it measures even when one of the
-       app's fields has the focus (an auto-focused search or message box). */
-    if (e.key === 'Shift') { if (!this.pinned) this.setShift(true); return }
+    /* Option on its own types nothing, so it measures even when one of the
+       app's fields has the focus (an auto-focused search or message box). As in Figma. */
+    if (e.key === 'Alt') { if (!this.pinned) this.setMeasuring(true); return }
     /* Typing in the app's own fields stays the app's business. */
     if (typingOnPage(e)) return
     /* A note is open but the cursor isn't in it: no key is a shortcut now.
@@ -704,23 +705,23 @@ export class App {
     }
   }
 
-  /** The pointer says whether Shift is down, even when the page doesn't have
+  /** The pointer says whether Option is down, even when the page doesn't have
       the keyboard (the cursor was last in the Claude chat) or a key-up was missed. */
-  private syncShift(p: PointerEvent): void {
-    if (p.shiftKey !== this.shift && (!p.shiftKey || !this.pinned)) this.setShift(p.shiftKey)
+  private syncMeasuring(p: PointerEvent): void {
+    if (p.altKey !== this.measuring && (!p.altKey || !this.pinned)) this.setMeasuring(p.altKey)
   }
 
-    private setShift(on: boolean): void {
-    if (on === this.shift) return
-    this.shift = on
+  private setMeasuring(on: boolean): void {
+    if (on === this.measuring) return
+    this.measuring = on
     this.measureFrom = on ? this.target : null
-    /* The numbers are the point while Shift is down; the hover card steps aside. */
+    /* The numbers are the point while Option is down; the hover card steps aside. */
     if (this.card.mode === 'hover') this.card.el.hidden = on
     if (on && this.target) this.measure(this.target)
     else this.spacing.hide()
   }
 
-  /** Shift held: the element it went down on shows its own spacing; any other shows its distance from it. */
+  /** Option held: the element it went down on shows its own spacing; any other shows its distance from it. */
   private measure(el: Element): void {
     if (this.measureFrom && !this.measureFrom.isConnected) this.measureFrom = null
     this.measureFrom ??= el
@@ -730,7 +731,8 @@ export class App {
 
   private onKeyUp(e: KeyboardEvent): 'swallow' | void {
     this.settings.key(keyName(e), false)
-    if (e.key === 'Shift') this.setShift(false)
+    /* Measured: the release is Inspeck's (on Windows, Alt alone would open the browser's menu). */
+    if (e.key === 'Alt' && this.measuring) { this.setMeasuring(false); return 'swallow' }
     if (e.key === ' ' && this.through) {
       this.setThrough(false)
       return 'swallow'

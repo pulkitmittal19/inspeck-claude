@@ -209,7 +209,7 @@ export function createSettings(ui: HTMLElement, onToggle: (open: boolean) => voi
     contains: e => e.composedPath().includes(el),
     handle(e) {
       if (!open || !e.composedPath().includes(el)) return false
-      /* The page keeps the keyboard: F, C and Shift still work with the panel open. */
+      /* The page keeps the keyboard: F, C and Option still work with the panel open. */
       /* The message to send can be selected and copied by hand. */
       if (e.type === 'mousedown') { if (!(e.composedPath()[0] as Element).closest?.('.listen-msg > span')) e.preventDefault(); return true }
       if (e.type === 'click') {

@@ -1,0 +1,33 @@
+<!-- Each case: data-classes lists what the card should say set each property: its classes, "~classes" for a typed-in
+     value (shown as written, not as a token), "^classes" on the parent, "<classes" inherited, or "-" for none. -->
+<div class="case-list">
+  <button data-case="token button" class="bg-brand-500 text-white px-3 py-1.5 rounded text-sm font-medium"
+    data-classes='{"background":"bg-brand-500","color":"text-white","padding":"py-1.5 px-3","border-radius":"rounded","font-size":"text-sm","font-weight":"font-medium"}'>Save</button>
+  <div data-case="sides from two classes" class="p-3 pl-4" data-classes='{"padding":"p-3 pl-4"}'>x</div>
+  <div data-case="typed-in values" class="bg-[#004ce6] p-[13px] rounded-[6px]" data-classes='{"background":"~bg-[#004ce6]","padding":"~p-[13px]","border-radius":"~rounded-[6px]"}'>x</div>
+  <div data-case="typed-in variable" class="bg-[var(--brand)] p-2" data-classes='{"background":"~bg-[var(--brand)]","padding":"p-2"}'>x</div>
+  <div data-case="opacity modifier" class="bg-brand-500/50 p-2" data-classes='{"background":"bg-brand-500/50"}'>x</div>
+  <div data-case="typed-in colour with opacity" class="bg-[#004CE6]/10 p-2" data-classes='{"background":"~bg-[#004CE6]/10"}'>x</div>
+  <div data-case="responsive" class="py-2 px-3 md:px-6" data-classes='{"padding":"py-2 md:px-6"}'>x</div>
+  <div class="dark"><div data-case="dark variant" class="bg-white dark:bg-gray-800 p-2" data-classes='{"background":"dark:bg-gray-800"}'>x</div></div>
+  <div data-case="state variant" data-state="open" class="bg-white data-[state=open]:bg-brand-600 p-2" data-classes='{"background":"data-[state=open]:bg-brand-600"}'>x</div>
+  <div data-case="hover variant at rest" class="bg-brand-500 hover:bg-brand-600 p-2" data-classes='{"background":"bg-brand-500"}'>x</div>
+  <div data-case="negative margin" class="-mt-2 p-2 bg-white" data-classes='{"padding":"p-2"}'>x</div>
+  <div class="space-y-4"><p>a</p><p data-case="space between, from the parent" class="text-sm" data-classes='{"margin":"^space-y-4","font-size":"text-sm"}'>b</p><p>c</p></div>
+  <div class="*:p-2"><span data-case="child variant, from the parent" class="inline-block bg-white" data-classes='{"padding":"^*:p-2","background":"bg-white"}'>c</span></div>
+  <div data-case="gradient" class="GRADIENT from-brand-500 to-indigo-500 p-2" data-classes='{"background":"GRADIENT from-brand-500 to-indigo-500"}'>x</div>
+  <p data-case="type" class="text-sm leading-6 tracking-tight font-semibold" data-classes='{"font-size":"text-sm","line-height":"leading-6","letter-spacing":"tracking-tight","font-weight":"font-semibold"}'>x</p>
+  <p data-case="a type class of the project's own" class="heading-lg" data-classes='{"font-size":"heading-lg","line-height":"heading-lg","font-weight":"heading-lg"}'>x</p>
+  <div data-case="component made with @apply" class="panel" data-classes='{"background":"-","padding":"-","border-radius":"-"}'>x</div>
+  <div data-case="component written by hand" class="legacy-box" data-classes='{"background":"-","padding":"-"}'>x</div>
+  <div data-case="CSS Modules class" class="Card_box__a1b2c" data-classes='{"padding":"-"}'>x</div>
+  <div data-case="inline style" style="padding: 6px; background: #004ce6" data-classes='{"padding":"-","background":"-"}'>x</div>
+  <div data-case="one border side" class="border-b border-gray-200 p-2" data-classes='{"border-bottom":"border-b border-gray-200"}'>x</div>
+  <div data-case="border, default colour" class="border p-2" data-classes='{"border":"border"}'>x</div>
+  <div data-case="gap" class="flex gap-2 p-2" data-classes='{"gap|column-gap":"gap-2"}'><i>a</i><i>b</i></div>
+  <div data-case="row gap alone" class="flex flex-col gap-y-4 p-2" data-classes='{"gap":"gap-y-4"}'><i>a</i><i>b</i></div>
+  <div class="text-gray-900"><span data-case="inherited colour" data-classes='{"color":"<text-gray-900"}'>x</span></div>
+  <div data-case="not Tailwind's stylesheet" class="plain-card" data-classes='{"padding":"-","background":"-"}'>x</div>
+  OPACITY_CASE
+  PREFIX_CASE
+</div>

@@ -6,7 +6,7 @@ const pw = require('@playwright/test')
 const ENGINE = process.argv[2] ?? 'chromium'
 const b = await pw[ENGINE].launch()
 const p = await (await b.newContext({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 2 })).newPage()
-await p.addInitScript({ path: new URL('./audit.js', import.meta.url).pathname })
+await p.addInitScript({ path: decodeURIComponent(new URL('./audit.js', import.meta.url).pathname) })
 await p.goto('http://127.0.0.1:4881/__dev/'); await p.waitForFunction(() => !!window.__INSPECK__?.app)
 await p.evaluate(() => { localStorage.clear(); localStorage.setItem('inspeck:toured', '1') }); await p.reload(); await p.waitForFunction(() => !!window.__INSPECK__?.app)
 const all = new Set()

@@ -93,8 +93,10 @@ function hostAllowed(host: string | undefined): boolean {
   return name === '127.0.0.1' || name === 'localhost' || name === '[::1]'
 }
 
+/* Never kept by the browser: going back to a page loads its requests from the cache while the page is loading, and
+   Inspeck starts then (its notes would be the ones from the last visit). */
 function send(res: ServerResponse, status: number, body: unknown): void {
-  res.writeHead(status, { 'content-type': 'application/json' })
+  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
   res.end(JSON.stringify(body))
 }
 

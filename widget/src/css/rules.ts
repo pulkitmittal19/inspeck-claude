@@ -22,6 +22,12 @@ export interface RuleEntry {
   layer: number
   /** @media / @supports conditions that must hold for the rule to apply. */
   conds: Array<CSSMediaRule | CSSSupportsRule>
+  /** The cascade layer it's in, by name (`utilities`), or null when unlayered. */
+  layerName: string | null
+  /** The stylesheet it's in: whether that is Tailwind's (see tailwindSheet). */
+  sheet: { tw: boolean }
+  /** Whether it's a utility class (see utilityOf); worked out the first time it's asked. */
+  util?: boolean
 }
 
 const UNLAYERED = 1e6
@@ -96,6 +102,154 @@ export function bucketOf(sel: string): string {
   const tag = /^([a-zA-Z][\w-]*)/.exec(c)
   if (tag) return tag[1].toLowerCase()
   return '*'
+}
+
+/* ---------------- utility classes (Tailwind's) ----------------
+ *
+ * Tailwind compiles each class to a rule of its own: `.bg-blue-500 { background-color: … }`. In Tailwind 3 the value
+ * is written there in full (#004CE6, 0.75rem), so the class is the only place its token's name survives. The card
+ * shows it, as it shows a var(). */
+
+/** A selector's compounds, with the combinator before each: `.a > .b:hover` → [['', '.a'], ['>', '.b:hover']]. */
+function compounds(sel: string): Array<[string, string]> {
+  const out: Array<[string, string]> = []
+  let depth = 0, start = 0, comb = ''
+  for (let i = 0; i < sel.length; i++) {
+    const ch = sel[i]
+    if (ch === '\\') { i += escapeLength(sel, i) - 1; continue }
+    if (ch === '(' || ch === '[') depth++
+    else if (ch === ')' || ch === ']') depth--
+    else if (depth === 0 && (ch === ' ' || ch === '>' || ch === '+' || ch === '~')) {
+      const part = sel.slice(start, i).trim()
+      if (part) { out.push([comb, part]); comb = '' }
+      if (ch !== ' ') comb = ch
+      start = i + 1
+    }
+  }
+  const last = sel.slice(start).trim()
+  if (last) out.push([comb, last])
+  return out
+}
+
+/** The classes a compound names itself (not inside :not() or [attributes]); one leading :is(…), which is how
+    nesting is resolved (see resolveNesting), counts as part of it. */
+function classesIn(c: string): string[] {
+  const lead = /^:is\(/.test(c) ? closeOf(c, 3) : -1
+  const own = lead > 0 ? c.slice(4, lead) + c.slice(lead + 1) : c
+  if (lead > 0 && splitList(c.slice(4, lead)).length > 1) return []
+  const out: string[] = []
+  let depth = 0
+  for (let i = 0; i < own.length; i++) {
+    const ch = own[i]
+    if (ch === '\\') { i += escapeLength(own, i) - 1; continue }
+    if (ch === '(' || ch === '[') { depth++; continue }
+    if (ch === ')' || ch === ']') { depth--; continue }
+    if (depth || ch !== '.') continue
+    let j = i + 1
+    while (j < own.length && (own[j] === '\\' || /[\w\- -￿]/.test(own[j]))) j += own[j] === '\\' ? escapeLength(own, j) : 1
+    out.push(unescape(own.slice(i + 1, j)))
+    i = j - 1
+  }
+  return out
+}
+
+/** Where the bracket opened at `open` closes. */
+function closeOf(s: string, open: number): number {
+  let depth = 0
+  for (let i = open; i < s.length; i++) {
+    if (s[i] === '\\') { i++; continue }
+    if (s[i] === '(') depth++
+    else if (s[i] === ')' && --depth === 0) return i
+  }
+  return -1
+}
+
+/** A branch wrapped whole in :where()/:is() (Tailwind 4's space-y-*), unwrapped. */
+function unwrap(sel: string): string {
+  const m = /^:(where|is)\(/.exec(sel)
+  if (!m || closeOf(sel, m[0].length - 1) !== sel.length - 1) return sel
+  const inner = sel.slice(m[0].length, -1)
+  return splitList(inner).length === 1 ? unwrap(inner.trim()) : sel
+}
+
+/** A rule for elements rather than classes (Tailwind's preflight: `*`, `button`): a default, not a choice. */
+export function isBase(sel: string): boolean {
+  const c = rightmost(unwrap(sel))
+  return !classesIn(c).length && !/#/.test(c.replace(/\\./g, '').replace(/\([^)]*\)|\[[^\]]*\]/g, ''))
+}
+
+/** A class with a value typed in rather than taken from the theme: `bg-[#004ce6]`, `p-[13px]`, `bg-(--brand)`.
+    The utility is the part after the variants (`md:`, `data-[state=open]:`), before an opacity (`/50`). */
+export function isArbitrary(name: string): boolean {
+  let depth = 0, from = 0
+  for (let i = 0; i < name.length; i++) {
+    const ch = name[i]
+    if (ch === '[' || ch === '(') depth++
+    else if (ch === ']' || ch === ')') depth--
+    else if (ch === ':' && !depth) from = i + 1
+  }
+  const util = name.slice(from)
+  let cut = util.length
+  depth = 0
+  for (let i = 0; i < util.length; i++) {
+    const ch = util[i]
+    if (ch === '[' || ch === '(') depth++
+    else if (ch === ']' || ch === ')') depth--
+    else if (ch === '/' && !depth) { cut = i; break }
+  }
+  return /[[(]/.test(util.slice(0, cut))
+}
+
+/* What a property is about, so a class that sets several kinds of thing (a component: .btn, .card) can be told
+   from one that sets one (a utility: px-3 sets two paddings, text-sm a size and its line height). */
+const FAMILIES: Array<[string, RegExp]> = [['radius', /radius/], ['border', /^(border|outline)/], ['padding', /^padding/], ['margin', /^margin/],
+  ['background', /^background/], ['color', /^(color|fill|stroke)$/], ['type', /^(font|line-height|letter-spacing|text-|white-space|word-|hyphens|tab-size)/],
+  ['size', /^(width|height|min-|max-|inline-size|block-size|aspect-ratio)/], ['place', /^(top|right|bottom|left|inset|position|z-index|float|clear)/],
+  ['layout', /^(display|flex|grid|order|gap|row-gap|column-gap|justify|align|place-|overflow|visibility|box-sizing|vertical-align|table-layout|columns)/]]
+const familyOf = (p: string) => { const q = p.replace(/^-(webkit|moz|ms|o)-/, ''); return FAMILIES.find(([, re]) => re.test(q))?.[0] ?? q }
+
+/* Build-tool class names that only look like utilities: CSS Modules (Button_primary__x7f2a, _a1b2c), CSS-in-JS. */
+const HASHED = /^(css|sc|jsx|svelte|emotion)-|__[\w-]{5}$|^_[\w-]+$/
+
+function utilityRule(entry: RuleEntry): boolean {
+  if (entry.util != null) return entry.util
+  let util = false
+  if (entry.layerName != null) {
+    /* Tailwind 4 (and anything else that says so) keeps its layers: a rule in `utilities` is one. */
+    util = /(^|\.)utilities$/.test(entry.layerName)
+  } else if (entry.sheet.tw) {
+    const kinds = new Set<string>()
+    for (let i = 0; i < entry.style.length; i++) {
+      const p = entry.style[i]
+      if (!p.startsWith('--') && p !== 'content') kinds.add(familyOf(p))
+    }
+    /* One kind of thing; or none, only Tailwind's variables (from-blue-500, bg-opacity-50). */
+    util = kinds.size <= 1
+  }
+  entry.util = util
+  return util
+}
+
+/**
+ * The utility class a rule sets the element with: the one class its last compound names (variants and context
+ * before it, `.dark`, `.group:hover`, `#app`, don't count), when the element has it. A rule that styles children
+ * from their parent (`.space-y-6 > :not([hidden]) ~ :not([hidden])`, `.*:p-2 > *`) gives the parent's class.
+ */
+export function utilityOf(entry: RuleEntry, sel: string, el: Element): { name: string; where?: 'parent' } | null {
+  if (!sel || !utilityRule(entry)) return null
+  const parts = compounds(unwrap(sel))
+  if (!parts.length) return null
+  const own = classesIn(parts[parts.length - 1][1])
+  const ok = (name: string) => entry.layerName != null || !HASHED.test(name)
+  if (own.length === 1) return el.classList.contains(own[0]) && ok(own[0]) ? { name: own[0] } : null
+  if (own.length) return null
+  for (let i = parts.length - 2; i >= 0; i--) {
+    if (parts[i + 1][0] !== '>') continue
+    const cls = classesIn(parts[i][1])
+    const parent = el.parentElement
+    return cls.length === 1 && parent?.classList.contains(cls[0]) && ok(cls[0]) ? { name: cls[0], where: 'parent' } : null
+  }
+  return null
 }
 
 /** Specificity packed into one number: ids × 10⁶ + classes × 10³ + types. */
@@ -192,12 +346,16 @@ export function buildIndex(root: Document | ShadowRoot, skip?: CSSStyleSheet): R
     return layerRank.get(name)!
   }
 
-  const add = (rule: CSSStyleRule, selector: string, layer: number, conds: RuleEntry['conds']) => {
+  let sheet = { tw: false }
+  const add = (style: CSSStyleDeclaration, selector: string, layerName: string | null, conds: RuleEntry['conds']) => {
+    /* Tailwind 3 compiles its layers away; its stylesheet is told by the --tw- variables its rules set first. */
+    if (!sheet.tw && style.length && style[0].startsWith('--tw-')) sheet.tw = true
     const branches = splitList(selector)
       .filter(b => !b.includes('::'))           /* pseudo-elements aren't the element */
       .map(text => ({ text, spec: specificity(text) }))
     if (!branches.length) return
-    const entry: RuleEntry = { style: rule.style, branches, order: order++, layer, conds }
+    const layer = layerName == null ? UNLAYERED : rankOf(layerName)
+    const entry: RuleEntry = { style, branches, order: order++, layer, conds, layerName, sheet }
     const keys = new Set(branches.map(b => bucketOf(b.text)))
     for (const k of keys) {
       const list = buckets.get(k)
@@ -210,8 +368,13 @@ export function buildIndex(root: Document | ShadowRoot, skip?: CSSStyleSheet): R
     for (const rule of Array.from(list)) {
       if (rule instanceof CSSStyleRule) {
         const sel = parentSel ? resolveNesting(rule.selectorText, parentSel) : rule.selectorText
-        add(rule, sel, layer == null ? UNLAYERED : rankOf(layer), conds)
+        add(rule.style, sel, layer, conds)
         if (rule.cssRules?.length) walk(rule.cssRules, layer, conds, sel)
+      } else if (parentSel && typeof CSSNestedDeclarations !== 'undefined' && rule instanceof CSSNestedDeclarations) {
+        /* Declarations written straight inside a nested @supports or @media (Tailwind 4 writes every colour with
+           an opacity, bg-blue-500/50, this way): Chrome and Safari keep them as their own object, for the rule
+           around them. Firefox gives a rule for `&`, read above. */
+        add(rule.style, parentSel, layer, conds)
       } else if (rule instanceof CSSMediaRule || rule instanceof CSSSupportsRule) {
         walk(rule.cssRules, layer, [...conds, rule], parentSel)
       } else if (typeof CSSLayerBlockRule !== 'undefined' && rule instanceof CSSLayerBlockRule) {
@@ -231,9 +394,10 @@ export function buildIndex(root: Document | ShadowRoot, skip?: CSSStyleSheet): R
     }
   }
 
-  for (const sheet of sheetsOf(root)) {
-    if (sheet === skip) continue
-    const list = readableRules(sheet)
+  for (const s of sheetsOf(root)) {
+    if (s === skip) continue
+    const list = readableRules(s)
+    sheet = { tw: false }
     if (list) walk(list, null, [], null)
   }
   return { buckets, signature: signatureOf(root) }
@@ -254,22 +418,22 @@ export function conditionsHold(conds: RuleEntry['conds']): boolean {
 }
 
 /** Rules that apply to the element right now, each with the specificity of its matching branch. */
-export function matchingRules(index: RuleIndex, el: Element): Array<{ entry: RuleEntry; spec: number }> {
+export function matchingRules(index: RuleIndex, el: Element): Array<{ entry: RuleEntry; spec: number; sel: string }> {
   const keys = ['*', el.tagName.toLowerCase()]
   if (el.id) keys.push(`#${el.id}`)
   for (const c of Array.from(el.classList)) keys.push(`.${c}`)
   const seen = new Set<RuleEntry>()
-  const out: Array<{ entry: RuleEntry; spec: number }> = []
+  const out: Array<{ entry: RuleEntry; spec: number; sel: string }> = []
   for (const k of keys) {
     for (const entry of index.buckets.get(k) ?? []) {
       if (seen.has(entry)) continue
       seen.add(entry)
-      let best = -1
+      let best = -1, sel = ''
       for (const b of entry.branches) {
         if (b.spec <= best) continue
-        try { if (el.matches(b.text)) best = b.spec } catch { /* selector this browser can't evaluate */ }
+        try { if (el.matches(b.text)) { best = b.spec; sel = b.text } } catch { /* selector this browser can't evaluate */ }
       }
-      if (best >= 0 && conditionsHold(entry.conds)) out.push({ entry, spec: best })
+      if (best >= 0 && conditionsHold(entry.conds)) out.push({ entry, spec: best, sel })
     }
   }
   return out

@@ -18,7 +18,7 @@
  *   GET    /v1/p/:project/owner                addresses and counts
  *   PUT    /v1/p/:project/owner/origins        { origin, on }
  *   GET    /v1/p/:project/owner/comments       every comment
- *   PATCH  /v1/p/:project/owner/comments/:id   { status?, fixed? }
+ *   PATCH  /v1/p/:project/owner/comments/:id   { status? }
  *   DELETE /v1/p/:project/owner/comments/:id   one comment
  *   DELETE /v1/p/:project/owner/comments       all of them */
 import { Project, type Result } from './project'

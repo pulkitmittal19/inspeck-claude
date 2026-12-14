@@ -9,11 +9,11 @@
  *
  * The router stops every event inside the widget at the window, so nothing here listens on its own elements:
  * the app hands each event to `handle`. */
-import { append, clear, h, parentAcross, queryDeep } from '../core/dom'
-import { actionOf } from '../core/router'
+import { append, clear, h, parentAcross, queryDeep, type IconSpec } from '../core/dom'
+import { actionOf, asPerson } from '../core/router'
 import { anchorOf, byWords, same } from '../core/refind'
-import { nameOf as buttonName } from '../core/transient'
-import { unionOf } from '../core/area'
+import { nameOf as buttonName, openPathOf, POPUP, sameName, stepOf } from '../core/transient'
+import { unionOf, type Box } from '../core/area'
 import { cancelFrame, nextFrame } from '../core/frame'
 import { cut, enter, leave, play } from '../core/anim'
 import type { Chosen } from './app'
@@ -22,6 +22,7 @@ import { avatar, colorOf, letters, saveName } from './me'
 import type { CommentStore, LiveComment, Me, Message } from './store'
 import { ICONS, icon } from './icons'
 import { OFFLINE } from './cloud'
+import { cssSection } from './inspect'
 
 export interface Comments {
   /** Pins show only while Inspeck is open. */
@@ -43,8 +44,6 @@ export interface Comments {
   readonly page: string
   /** The thread showing, beside its pin or in the panel. */
   readonly thread: string | null
-  /** Show a thread inside `slot` (the comments panel) instead of beside its pin; false when unsent words held it back. */
-  showIn(id: string, slot: HTMLElement): boolean
   /** A message's words with its @-tags marked, for the panel's previews. */
   rich(m: Message, c: LiveComment): Array<string | HTMLElement>
   /** Its element is on screen now (this page's comments only), so it has a pin. */
@@ -91,13 +90,17 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
   let all: LiveComment[] = []
   let page = pageKey()
   let visible = false
-  let draft: { chosen: Chosen; text: string; step: 'text' | 'name'; name: string } | null = null
+  /* `css`: the CSS on top of the box opened (it starts folded). */
+  let draft: { chosen: Chosen; text: string; step: 'text' | 'name'; name: string; css: boolean } | null = null
   /** A reply written before you've given a name: it waits while the name is asked, in the reply's place. */
   let asking: { text: string; name: string } | null = null
   let thread: string | null = null
   /** The open thread's element is still to be brought into view (see followThread), and when the thread opened. */
   let toReveal = false
   let openedAt = 0
+  /** The thread whose bringing-back is over (the notice waits for it, so it never says "open it" while Inspeck is
+      opening it), and when the notice was last worked out. */
+  let settled: string | null = null, noticeAt = 0
   /** Where the thread shows: the card beside its pin, or a slot in the comments panel. */
   let box: HTMLElement = card
   let menu: { field: HTMLTextAreaElement; items: Array<{ id: string; name: string }>; i: number } | null = null
@@ -109,7 +112,9 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
 
   /* ---------- the comments themselves ---------- */
 
-  const here = () => all.filter(c => c.page === page)
+  /* This page's, and the open thread's wherever it was left: an app that moved its addresses (`#view` to `/view`)
+     still shows an old comment once it's opened (its link or the panel took you to where the app put it). */
+  const here = () => all.filter(c => c.page === page || c.id === thread)
   const find = (id: string) => all.find(c => c.id === id) ?? null
 
   function set(list: LiveComment[]): void {
@@ -144,25 +149,45 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
     return el
   }
 
-  /** Where a comment's pin goes now (viewport), whether its element is drawn here, and the element the pin is on. */
-  function placeOf(c: LiveComment): { x: number; y: number; found: boolean; el?: Element } {
+  /** Where a comment's pin goes now (viewport), whether it's drawn here, and the element the pin is on: its own, or
+      (`opener`) the button that opens what it's inside, while that's closed. */
+  function placeOf(c: LiveComment): { x: number; y: number; found: boolean; el?: Element; opener?: true } {
     if (c.group) {
       const members = c.group.map(m => { const e = queryDeep(m.selector); return e && same(m, e) ? e : null }).filter((e): e is Element => !!e)
       const box = unionOf(members)
       if (box) return { x: box.right, y: box.top, found: true, el: members[0] }
     } else {
       const el = elementOf(c)
-      if (el) {
+      if (el && !behindModal(el) && (!c.element.step || sameName(stepOf(el), c.element.step))) {
         const a = anchorOf(el)
         if (a.visible) return { x: a.x, y: a.y, found: true, el }
       }
-      /* In a menu that's closed now (most take it off the page): on the button that opens it, if that's the same
-         button (its name as recorded), drawn here. */
+      /* Inside something that's closed now (a menu, a modal, a tab not chosen): on the button that opens it, if
+         that's the same button (its name as recorded), drawn here and not behind a modal. */
       const opener = c.element.anchor ? queryDeep(c.element.anchor) : null
-      const o = opener && anchorOf(opener)
-      if (o?.visible && buttonName(opener!) === c.element.within?.split(' › ')[0]) return { x: o.x, y: o.y, found: true, el: opener! }
+      const o = opener && !behindModal(opener) ? anchorOf(opener) : null
+      if (o?.visible && sameName(buttonName(opener!), c.element.within?.split(' › ')[0])) return { x: o.x, y: o.y, found: true, el: opener!, opener: true }
     }
     return { x: c.at.x - scrollX, y: c.at.y - scrollY, found: false }
+  }
+
+  /** The open modal, if any (a native one, or one marked aria-modal), looked up at most once a frame. */
+  const modalNow = (() => {
+    let at = -1, kept: Element | null = null
+    return (): Element | null => {
+      const now = performance.now()
+      if (now - at > 12) {
+        at = now
+        kept = document.querySelector('dialog:modal') ??
+          Array.from(document.querySelectorAll('[aria-modal="true"]')).reverse().find(m => m.getClientRects().length) ?? null
+      }
+      return kept
+    }
+  })()
+  /** Under an open modal, so out of sight: not in it, and not in a menu or popover drawn above it. */
+  const behindModal = (el: Element): boolean => {
+    const m = modalNow()
+    return !!m && !m.contains(el) && !el.closest('[role=menu], [role=listbox], [role=tooltip], [popover], [data-radix-popper-content-wrapper]')
   }
 
   /** The boxes that cut off what's inside them, around an element (a table's own scroll area, a card with overflow
@@ -219,14 +244,19 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
   function frame(): void {
     raf = 0
     let seen = ''
+    const spots: Array<{ x: number; y: number }> = []
     for (const p of Array.from(pins.children) as HTMLElement[]) {
       const c = find(p.dataset.id!)
       if (!c) continue
       const at = placeOf(c)
+      const shown = at.found && inSight(at.el!, at.x, at.y)
+      /* Two on one spot (two comments on one element, or waiting on one button): side by side, each one clickable. */
+      let x = at.x
+      if (shown) { while (spots.some(s => Math.abs(s.x - x) < 6 && Math.abs(s.y - at.y) < 6)) x -= 26; spots.push({ x, y: at.y }) }
       /* Centred on the spot: the element's top-right corner. Not on screen (another view, or gone): no pin. Scrolled
          out of its own scroll area (a table's), none either, rather than one over whatever is there. */
-      p.style.translate = `${Math.round(at.x - 12)}px ${Math.round(at.y - 12)}px`
-      p.hidden = !at.found || !inSight(at.el!, at.x, at.y)
+      p.style.translate = `${Math.round(x - 12)}px ${Math.round(at.y - 12)}px`
+      p.hidden = !shown
       if (at.found) seen += c.id + ' '
       p.classList.toggle('on', thread === c.id)
     }
@@ -250,50 +280,63 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
     }
     /* Not straight away: switching to its view, or a page drawing late, takes a moment. */
     const where = box.querySelector<HTMLElement>('.where')
-    const hide = at.found || performance.now() - openedAt < 700
+    const now = performance.now()
+    const hide = at.found || settled !== c.id || now - openedAt < 700
+    /* Worked out again a few times a second while it shows (a popup opened or closed by hand, the window resized),
+       redrawn only when the words change. */
+    if (where && !hide && (where.hidden || now - noticeAt > 300)) {
+      noticeAt = now
+      const [i, title, then] = noticeOf(c)
+      if (where.dataset.said !== title + then) { where.dataset.said = title + then; where.replaceChildren(icon(i), h('p', {}, h('b', {}, title), then)) }
+    }
     if (where && where.hidden !== hide) where.hidden = hide
   }
   const start = () => { if (!raf && visible) raf = nextFrame(frame) }
   const stop = () => { if (raf) cancelFrame(raf); raf = 0 }
 
-  /** The card sits beside its pin (or the chosen element), flipped and held inside the window. */
+  /**
+   * The card beside its pin: the first of these that fits in the window without covering its pin, what it's on, the
+   * Inspeck button or the comments panel: right of the pin, left of it, under what it's on, above it. When none
+   * does (a small window), the first that at least leaves the pin and the button clear; then right of the pin.
+   */
   function placeCard(): void {
-    /* The spot (the pin's centre, the top-right corner), and the left and bottom of what it's on. */
-    let x: number, y: number, bottom: number, start: number
+    /* The spot (the pin's centre, the top-right corner), and the box of what it's on. */
+    let x: number, y: number, on: DOMRect | Box | null
     if (draft) {
       const c = draft.chosen
-      const r = c.kind === 'element' ? c.el.getBoundingClientRect() : (unionOf(c.members) ?? c.box)
-      x = r.right; y = r.top; bottom = r.bottom; start = r.left
+      on = c.kind === 'element' ? c.el.getBoundingClientRect() : (unionOf(c.members) ?? c.box)
+      x = on.right; y = on.top
     } else {
       const c = thread ? find(thread) : null
       if (!c) return
       const at = placeOf(c); x = at.x; y = at.y
-      const r = at.found && !c.group ? at.el?.getBoundingClientRect() : null
-      bottom = r ? Math.max(y + 12, r.bottom) : y + 12
-      start = r ? r.left : x
+      on = at.found && !c.group ? at.el?.getBoundingClientRect() ?? null : null
     }
+    const bottom = on ? Math.max(y + 12, on.bottom) : y + 12
     const w = card.offsetWidth, hh = card.offsetHeight
-    /* 8px clear of the pin (24 wide, centred on the spot), its top in line with the pin's; or flipped to the left. */
-    let left = x + 20, top = y - 12
-    if (left + w > innerWidth - 8) left = x - w - 20
-    /* No room on either side, or the left side would cover what it's on (a wide element, a phone): under it, or above
-       it when there's no room below. */
-    if (left < 8 || (left < x && left + w > start + 8)) {
-      left = Math.min(Math.max(8, x - w + 12), innerWidth - w - 8)
-      top = bottom + 8 + hh <= innerHeight - 8 ? bottom + 8 : y - 20 - hh
-    }
-    top = Math.min(Math.max(8, top), innerHeight - hh - 8)
-    /* Never over the Inspeck button: up, clear of it. */
+    type Rect = { left: number; top: number; right: number; bottom: number }
+    const pin: Rect = { left: x - 12, top: y - 12, right: x + 12, bottom: y + 12 }
     const tb = ui.querySelector('.tb')?.getBoundingClientRect()
-    if (tb && left < tb.right && left + w > tb.left && top + hh > tb.top - 8 && top < tb.bottom) top = Math.max(8, tb.top - 8 - hh)
+    const pn = ui.querySelector<HTMLElement>('.panel:not([hidden])')?.getBoundingClientRect()
+    const must = [pin, tb].filter((r): r is Rect => !!r)
+    const all = [...must, on, pn].filter((r): r is Rect => !!r)
+    const inWindow = (l: number, t: number) => l >= 8 && t >= 8 && l + w <= innerWidth - 8 && t + hh <= innerHeight - 8
+    const clear = (l: number, t: number, of: Rect[]) => !of.some(b => l < b.right + 8 && l + w > b.left - 8 && t < b.bottom + 8 && t + hh > b.top - 8)
+    const level = Math.min(Math.max(8, y - 12), innerHeight - hh - 8)
+    const under = Math.min(Math.max(8, x - w + 12), innerWidth - w - 8)
+    const spots: Array<[number, number]> = [[x + 20, level], [x - w - 20, level], [under, bottom + 8], [under, y - 20 - hh]]
+    const [left, top] = spots.find(([l, t]) => inWindow(l, t) && clear(l, t, all)) ??
+      spots.find(([l, t]) => inWindow(l, t) && clear(l, t, must)) ??
+      [Math.min(Math.max(8, x + 20), innerWidth - w - 8), level]
     card.style.translate = `${Math.round(left)}px ${Math.round(top)}px`
   }
+
 
   /* ---------- the comment box ---------- */
 
   function compose(c: Chosen): void {
     closeCard()
-    draft = { chosen: c, text: '', step: 'text', name: '' }
+    draft = { chosen: c, text: '', step: 'text', name: '', css: false }
     card.hidden = false
     drawDraft()
     open()
@@ -306,28 +349,30 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
     card.removeAttribute('data-unsent')
     if (draft.step === 'name') {
       card.classList.add('step2')
-      card.append(...nameStep(draft.text, draft.name))
+      card.append(...nameStep(draft.name))
       focus('[data-field="name"]')
       return
     }
     const field = h('textarea', { 'data-field': 'text', rows: '1', placeholder: 'Add a comment', 'aria-label': 'Comment' })
     field.value = draft.text
+    /* On one element: its CSS first, folded behind its head, as in the plugin. */
+    const c = draft.chosen
+    if (c.kind === 'element') card.append(cssSection(c.el, c.words, draft.css))
     card.append(
-      h('label', { class: 'well' }, field),
-      h('div', { class: 'foot' }, h('span', { class: 'end' },
-        h('button', { class: 'send', 'data-action': 'post', 'aria-label': 'Post (Enter)', disabled: !draft.text.trim() }, icon(ICONS.send)))),
+      /* The send arrow sits inside the field, at its end. */
+      h('label', { class: 'well say' }, field,
+        h('button', { class: 'send', 'data-action': 'post', 'aria-label': 'Post (Enter)', disabled: !draft.text.trim() }, icon(ICONS.send, 12))),
     )
     grow(field)
     focus('[data-field="text"]')
   }
 
-  /** The name, asked once: the question, how you'll be tagged, the field, your words waiting, Back and Post. */
-  function nameStep(text: string, name: string): HTMLElement[] {
+  /** The name, asked once: the question, how you'll be tagged, the field, Back and Post. */
+  function nameStep(name: string): HTMLElement[] {
     return [
       h('label', { class: 's2-q', for: 'lx-name' }, 'What’s your name?'),
       h('p', { class: 's2-hint' }, ...nameHint(name)),
       h('label', { class: 'well' }, h('input', { id: 'lx-name', 'data-field': 'name', autocomplete: 'name', spellcheck: 'false', value: name })),
-      h('div', { class: 's2-quote' }, `“${text.trim()}”`),
       h('div', { class: 'foot' },
         h('button', { class: 'pill gh', 'data-action': 'name-back' }, 'Back'),
         h('button', { class: 'pill pk', 'data-action': 'name-post', disabled: !name.trim() }, 'Post')),
@@ -359,15 +404,13 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
     grow(f); updateSend(f)
     f.focus(); f.setSelectionRange(f.value.length, f.value.length)
   }
-  /** The reply row: your avatar (an empty one until you've a name), the field, and the arrow once you write. */
+  /** The reply row: your avatar (an empty one until you've a name), and the field with its arrow, as in the comment box. */
   function replyArea(): HTMLElement {
     const reply = h('textarea', { 'data-field': 'reply', rows: '1', placeholder: 'Reply', 'aria-label': 'Reply' })
     return h('div', { class: 'reply' },
       me.name ? avatar(me.id, me.name) : h('span', { class: 'av anon', 'aria-hidden': 'true' }, icon(ICONS.user)),
-      h('div', { class: 'reply-col' }, h('label', { class: 'well' }, reply),
-        /* The arrow shows while you're writing a reply, as in the comment box. */
-        h('div', { class: 'reveal' }, h('div', {}, h('div', { class: 'foot' }, h('span', { class: 'end' },
-          h('button', { class: 'send', 'data-action': 'reply', 'aria-label': 'Send reply (Enter)', disabled: true }, icon(ICONS.send))))))))
+      h('div', { class: 'reply-col' }, h('label', { class: 'well say' }, reply,
+        h('button', { class: 'send', 'data-action': 'reply', 'aria-label': 'Send reply (Enter)', disabled: true }, icon(ICONS.send, 12)))))
   }
 
   /** One line under a field: why it didn't send, or that it's still unsent. Replaces the one before. */
@@ -377,9 +420,13 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
     ;(at.querySelector('.reply-col .well') ?? at.querySelector('.well'))!.after(el)
     return el
   }
-  const failed = (what: string, err: unknown) => {
-    const msg = (err as Error).message
-    return `Couldn’t ${what}. ${msg === OFFLINE ? 'Check your connection, then try again.' : msg}`
+  /** Why a comment or reply didn't go, one shape for both: "Not sent", then what to do. The service's own words
+      for anything else (a full thread, an old page): they already say what to do. */
+  const failed = (err: unknown, reply = false) => {
+    const e = err as Error & { status?: number }
+    const why = e.message === OFFLINE ? 'Check your connection, then press Enter.'
+      : reply && e.status === 404 ? 'This comment was deleted.' : e.message
+    return `Not sent · ${why}`
   }
 
   /** Posting: the words can't change and the arrow waits, until it's done or it failed. */
@@ -388,7 +435,7 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
     if (field) field.readOnly = on
     if (!send) return
     send.disabled = on || !field?.value.trim()
-    send.replaceChildren(on ? h('span', { class: 'spin', 'aria-hidden': 'true' }) : icon(ICONS.send))
+    send.replaceChildren(on ? h('span', { class: 'spin', 'aria-hidden': 'true' }) : icon(ICONS.send, 12))
   }
 
   async function post(): Promise<void> {
@@ -397,8 +444,10 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
     const c = draft.chosen
     const text = draft.text.trim()
     const mentions = mentionedIn(text)
+    /* Inside something with steps: the presses that got to this one, so opening the comment gets there too. */
+    const presses = c.kind === 'element' ? pressedIn.get(c.el.closest(POPUP) as Element)?.presses : undefined
     const where = c.kind === 'element'
-      ? { element: c.address.element, at: c.address.at, rect: c.address.rect }
+      ? { element: { ...c.address.element, ...(presses?.length ? { presses } : {}) }, at: c.address.at, rect: c.address.rect }
       : { element: c.address.element, group: c.address.group, at: c.address.at, rect: c.address.rect }
     /* From the name step, the words come back into the box while they post. */
     if (draft.step === 'name') { draft.step = 'text'; drawDraft() }
@@ -418,7 +467,7 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
     } catch (err) {
       busy(card, field, false, send)
       if (field) { field.focus(); field.setSelectionRange(field.value.length, field.value.length) }
-      line(card, failed('post', err), 'failed')
+      line(card, failed(err), 'failed')
     }
   }
 
@@ -435,19 +484,197 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
     box.className = slot ? 'slot thread' : 'card thread'
     box.removeAttribute('data-unsent')
     asking = null
-    append(box, [h('p', { class: 'where', hidden: true }, whereOf(c)), h('div', { class: 'msgs' }), c.status === 'open' ? replyArea() : null])
+    append(box, [h('div', { class: 'where', role: 'status', hidden: true }), h('div', { class: 'msgs' }), c.status === 'open' ? replyArea() : null])
     toReveal = true
     openedAt = performance.now()
     drawMessages()
+    if (c.page !== page) drawPins()
     if (slot) { hooks.changed(); start() } else { open(); play(card, 'data-pop', 180) }
+    settled = null
+    void restore(c).finally(() => { settled = c.id })
   }
 
-  /** What a comment is on, for when it can't be shown here: the menu it's inside, or its words. */
-  function whereOf(c: LiveComment): string {
-    const e = c.element
+  /* ---------- the way to a step: what was pressed in what's open ---------- */
+
+  /** For each thing open on top (a modal, a sheet), the buttons pressed in it that moved it on a step ("Continue",
+      "Back"), in order. Saved with a comment left there, and pressed again, in order, when it's opened. A button that
+      didn't change the step (Save, Send) is never noted, so never pressed for anyone. */
+  const pressedIn = new WeakMap<Element, { from: string | undefined; presses: string[] }>()
+  const onPagePress = (e: MouseEvent): void => {
+    const button = (e.target as Element | null)?.closest?.('button, [role=button], a, [role=tab], [role=menuitem], input[type=button], input[type=submit]')
+    const layer = button?.closest(POPUP)
+    if (!button || !layer) return
+    const before = stepOf(layer), name = buttonName(button)
+    /* After the app has redrawn for it. */
+    nextFrame(() => nextFrame(() => {
+      if (!layer.isConnected || sameName(stepOf(layer), before)) return
+      /* Back at the step it started on (opened again, or stepped back to the start): the way starts over. */
+      const kept = pressedIn.get(layer)
+      const way = kept && !sameName(before, kept.from) ? kept : { from: before, presses: [] }
+      pressedIn.set(layer, { from: way.from, presses: [...way.presses, name].slice(-10) })
+    }))
+  }
+  document.addEventListener('click', onPagePress, true)
+
+  /** A button with this name in what's open on top now (the topmost, when more than one has it). */
+  function pressable(name: string): Element | null {
+    const layers = Array.from(document.querySelectorAll(POPUP)).filter(l => l.getClientRects().length && !behindModal(l))
+    for (const l of layers.reverse()) {
+      const b = Array.from(l.querySelectorAll('button, [role=button], a, [role=tab], [role=menuitem], input[type=button], input[type=submit]'))
+        .find(x => x.getClientRects().length && sameName(buttonName(x), name))
+      if (b) return b
+    }
+    return null
+  }
+
+  /* ---------- bringing a comment's place back ---------- */
+
+  /** The thread whose place is being brought back; another thread opening, or closing it, stops that. */
+  let restoring: string | null = null
+
+  /** Until `ready()` or the app has had a second and 30 frames (a busy machine draws slower, and this waits longer). */
+  const until = (ready: () => boolean, id: string): Promise<boolean> => new Promise(done => {
+    const since = performance.now()
+    let frames = 0
+    const check = () => {
+      if (restoring !== id) return done(false)
+      if (ready()) return done(true)
+      if (++frames < 30 || performance.now() - since < 1000) nextFrame(check)
+      else done(false)
+    }
+    nextFrame(check)
+  })
+
+  /** Shown, not hidden, and not already open (a second press would close it). */
+  const closedButton = (b: Element) => b.getClientRects().length > 0 && !behindModal(b) &&
+    b.getAttribute('aria-expanded') !== 'true' && b.getAttribute('aria-selected') !== 'true'
+  const openButton = (b: Element) => b.getAttribute('aria-expanded') === 'true' || b.getAttribute('aria-selected') === 'true'
+
+  /** A press, as a person makes it: press, release, click (many menus open on the press, others on the click). */
+  function press(el: Element): void {
+    const r = el.getBoundingClientRect()
+    const at = { bubbles: true, cancelable: true, composed: true, view: window, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0 }
+    const pointer = { ...at, pointerId: 1, pointerType: 'mouse', isPrimary: true }
+    asPerson(() => {
+      el.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, buttons: 1 }))
+      el.dispatchEvent(new MouseEvent('mousedown', { ...at, buttons: 1 }))
+      el.dispatchEvent(new PointerEvent('pointerup', pointer))
+      el.dispatchEvent(new MouseEvent('mouseup', at))
+      el.dispatchEvent(new MouseEvent('click', at))
+    })
+  }
+
+  /** The button named `name` that opens the next thing: the recorded one first, else one shown with that name. */
+  function buttonFor(name: string, recorded: string | undefined): Element | null {
+    const mine = recorded ? queryDeep(recorded) : null
+    if (mine && sameName(buttonName(mine), name)) return mine
+    const all = Array.from(document.querySelectorAll('[aria-controls], [aria-haspopup], [role=tab], [role=menuitem], summary'))
+      .filter(b => b.getClientRects().length && !behindModal(b) && sameName(buttonName(b), name))
+    return all.length === 1 ? all[0] : null
+  }
+
+  /** Whether a comment is in this modal: its element is in it, or what it's inside starts with what opened the modal
+      (another of its steps or tabs, drawn only when chosen). */
+  function inModal(c: LiveComment, m: Element): boolean {
+    const el = elementOf(c)
+    if (el && m.contains(el)) return true
+    const mine = (openPathOf(m)?.within ?? '').split(' › ').filter(Boolean)
+    const its = (c.element.within ?? '').split(' › ')
+    return mine.length > 0 && mine.every((n, i) => sameName(n, its[i]))
+  }
+
+  /** Closes a modal the way a person would: Esc, else its own Close (or Cancel) button. True once it's gone. */
+  async function closeModal(m: Element, id: string): Promise<boolean> {
+    const gone = () => !m.isConnected || !m.getClientRects().length || modalNow() !== m
+    if (m instanceof HTMLDialogElement) m.requestClose ? m.requestClose() : m.close()
+    else asPerson(() => {
+      for (const type of ['keydown', 'keyup']) m.dispatchEvent(new KeyboardEvent(type, { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true, composed: true }))
+    })
+    if (await until(gone, id)) return true
+    const close = Array.from(m.querySelectorAll('button, [role=button]'))
+      .find(b => b.getClientRects().length && /^(close|cancel|dismiss|×|✕)(?![a-z])/i.test(buttonName(b).trim()))
+    if (!close || restoring !== id) return false
+    press(close)
+    return until(gone, id)
+  }
+
+  /**
+   * When a thread opens and its element isn't here: any modal open that it isn't in, closed first; then its `#view` (switched in place; an app that reads its address
+   * only when the page loads gets it loaded), then what it's inside, outermost first: each recorded button pressed
+   * once, the way a person would. Never a button that's already open, never Next or Submit (only buttons recorded as
+   * opening what it's in), never while a reply is being written, one try each. What can't be brought back, the
+   * thread's grey line names.
+   */
+  async function restore(c: LiveComment): Promise<void> {
+    restoring = c.id
+    const id = c.id
+    /* Its own element, not the button its pin waits on. */
+    const shown = () => { const at = placeOf(c); return at.found && !at.opener }
+    if (shown()) return
+    /* Out of a modal it isn't in (at most a few stacked), unless words are being written there. */
+    for (let m = modalNow(), n = 0; m && n < 3 && !inModal(c, m); m = modalNow(), n++) {
+      if (unsent() || !(await closeModal(m, id))) return
+      if (shown()) return
+    }
+    const names = (c.element.within ?? '').split(' › ').filter(Boolean)
+    /* Its element, or (when it's inside something closed) the first button to press. */
+    const ready = () => shown() || (names.length > 0 && !!buttonFor(names[0], c.element.anchor))
+    const to = addressOf(c.url), now = addressOf(location.href)
+    if (c.page === page && to.pathname === now.pathname && to.search === now.search && to.hash !== now.hash) {
+      location.hash = to.hash
+      if (!(await until(ready, id))) {
+        /* The app didn't redraw for its address: load it (its link opens the thread there), unless words are being
+           written, or this thread was left. */
+        if (restoring === id && !unsent()) location.href = linkTo(c.url, c.id)
+        return
+      }
+    }
+    /* A page just loaded draws its buttons a moment after Inspeck starts: wait for the first one (or the element). */
+    if (names.length && !(await until(() => shown() || !!buttonFor(names[0], c.element.anchor), id))) return
+    const presses = c.element.presses ?? []
+    for (let i = 0; i < names.length; i++) {
+      if (restoring !== id || shown() || unsent()) return
+      const b = buttonFor(names[i], i === 0 ? c.element.anchor : undefined)
+      if (!b) return
+      if (openButton(b)) continue
+      if (!closedButton(b)) return
+      press(b)
+      /* Wait for what that opened: the next button to press, or the element. */
+      const next = names[i + 1]
+      if (!(await until(() => shown() || (next ? !!buttonFor(next, undefined) : !!presses[0] && !!pressable(presses[0])), id))) return
+    }
+    /* Then its step: the presses that got there, in order (only ones that changed the step when they were made). */
+    for (const name of presses) {
+      if (restoring !== id || shown() || unsent()) return
+      const b = pressable(name)
+      if (!b) return
+      const layer = b.closest(POPUP), before = layer ? stepOf(layer) : undefined
+      press(b)
+      if (!(await until(() => shown() || !layer?.isConnected || !sameName(stepOf(layer), before), id))) return
+    }
+  }
+
+  /** When what a comment is on can't be shown here: why, in plain words, and what the reader can do. Decided when
+      it shows (after Inspeck has tried to bring it back), so a popup it opened counts as open. In order: left on
+      another screen size, inside a popup (open now: another step of it; closed: open it), else not found. */
+  function noticeOf(c: LiveComment): [IconSpec, string, string] {
+    const e = c.element, w = c.messages[0]?.seen?.w ?? innerWidth
     const words = (t: string) => `“${t.length > 48 ? `${t.slice(0, 48).trimEnd()}…` : t}”`
-    const on = e.within ? `inside ${words(e.within)}` : c.group ? `on ${c.group.length} elements` : e.text ? `on ${words(e.text)}` : e.cue ? `on ${words(e.cue)}` : ''
-    return on ? `Not on screen right now · ${on}` : 'Not on screen right now'
+    if (w < 600 && innerWidth >= 768) return [ICONS.phone, 'This comment was left on a phone', 'Make your window narrower to see it.']
+    if (w >= 768 && innerWidth < 600) return [ICONS.computer, 'This comment was left on a bigger screen', 'Open this page on a computer to see it.']
+    const names = (e.within ?? '').split(' › ').filter(Boolean)
+    /* Its step, unless it only repeats what it's inside (a modal whose heading is its button's name). */
+    const step = e.step && !names.some(n => sameName(n, e.step)) ? words(e.step) : ''
+    /* Open: the modal it's in, or (a menu, a tab) the last button on its way shows as open. */
+    const m = modalNow(), last = names.length ? buttonFor(names[names.length - 1], names.length === 1 ? e.anchor : undefined) : null
+    const opened = (!!m && inModal(c, m)) || (!!last && openButton(last))
+    if (names.length && step && opened) return [ICONS.popup, 'This comment is on another step of this popup', `Go to ${step} and you’ll see it there.`]
+    if (names.length && !opened) {
+      const open = names.map(words).join(', then ')
+      return [ICONS.popup, 'This comment is inside a popup', step ? `Open ${open}, then go to ${step}.` : `Open ${open} and you’ll see it there.`]
+    }
+    const what = c.group ? (c.group.length === 1 ? 'The element it was on' : `The ${c.group.length} elements it was on`) : e.text ? words(e.text) : e.cue ? words(e.cue) : 'It'
+    return [ICONS.notFound, 'Can’t find what this comment is on', `${what} may have changed or been removed. Reply, or resolve it if it’s fixed.`]
   }
 
   function drawMessages(): void {
@@ -456,7 +683,6 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
     if (!c || !list) return
     clear(list)
     c.messages.forEach((m, i) => list.append(messageRow(c, m, i === 0)))
-    if (c.fixed) list.append(h('div', { class: 'fixed-note' }, icon(ICONS.check, 12), 'The site’s team fixed this. It’s live after their next deploy.'))
   }
 
   function messageRow(c: LiveComment, m: Message, first: boolean): HTMLElement {
@@ -495,7 +721,7 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
     /* No name yet: it's asked in the reply's place, and the reply goes once it's given. */
     if (!me.name) {
       asking = { text: field.value, name: '' }
-      const ask = h('div', { class: 'reply ask step2' }, ...nameStep(field.value, ''))
+      const ask = h('div', { class: 'reply ask step2' }, ...nameStep(''))
       box.querySelector('.reply')!.replaceWith(ask)
       ask.querySelector<HTMLInputElement>('input')!.focus()
       return
@@ -519,7 +745,7 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
       set(all)
     } catch (err) {
       busy(box, field, false, send)
-      line(box, failed('send', err), 'failed')
+      line(box, failed(err, true), 'failed')
     }
   }
 
@@ -652,20 +878,23 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
     const send = at?.querySelector<HTMLButtonElement>(field.dataset.field === 'reply' ? '[data-action="reply"]' : '[data-action="post"]')
     if (send) send.disabled = !field.value.trim()
     /* A reply being written keeps its arrow showing, focused or not. */
-    if (field.dataset.field === 'reply') at?.querySelector('.reveal')?.toggleAttribute('data-open', !!field.value.trim())
   }
   function grow(field: HTMLTextAreaElement): void {
     field.style.height = 'auto'
     field.style.height = `${Math.min(field.scrollHeight, 140)}px`
   }
   /* At once, so the first letters typed after a click land in the box; again next frame if the box wasn't ready. */
+  /** Focus the box's field now, and again next frame (an app's focus trap may pull it back in between). Closing
+      the box cancels the second, so an Esc straight away leaves focus with the page. */
+  let refocus = 0
   function focus(sel: string): void {
     const put = () => {
       const f = card.querySelector<HTMLInputElement | HTMLTextAreaElement>(sel)
       if (f && (card.getRootNode() as ShadowRoot).activeElement !== f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length) }
     }
     put()
-    nextFrame(put)
+    cancelFrame(refocus)
+    refocus = nextFrame(put)
   }
 
   /* ---------- open, close, nudge ---------- */
@@ -680,10 +909,15 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
   function closeCard(): void {
     const was = !!draft
     const inPanel = box !== card && !!thread
+    /* An old comment shown here only while open (its app moved its address): its pin goes with it. */
+    const elsewhere = thread ? find(thread)?.page !== page : false
     draft = null
     asking = null
     thread = null
+    restoring = null
+    cancelFrame(refocus)
     toReveal = false
+    if (elsewhere) drawPins()
     tagged = new Map()
     closeMention()
     more.hidden = true
@@ -706,7 +940,7 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
     at.setAttribute('data-unsent', '')
     /* The name step is the words' last stop: the line goes under the comment box, back on it. */
     if (draft?.step === 'name') { draft.step = 'text'; drawDraft(); at.setAttribute('data-unsent', '') }
-    line(at, 'Post it, or press Esc to drop it.', 'unsent')
+    line(at, 'Not sent yet · Enter to send, Esc to discard.', 'unsent')
     const f = at.querySelector<HTMLInputElement | HTMLTextAreaElement>('[data-field="name"], [data-field="text"], [data-field="reply"]')
     if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length) }
   }
@@ -759,6 +993,19 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
       switch (hit?.action) {
         case 'pin': { const id = hit.el.dataset.id!; if (thread === id) closeCard(); else if (release()) showThread(id); break }
         case 'post': void post(); break
+        case 'css-fold': {
+          if (!draft) break
+          draft.css = !draft.css
+          const sec = hit.el.closest('.css-sec')
+          sec?.toggleAttribute('data-folded', !draft.css)
+          const body = sec?.querySelector('.reveal')
+          body?.toggleAttribute('data-open', draft.css)
+          body?.toggleAttribute('inert', !draft.css)
+          hit.el.setAttribute('aria-expanded', String(draft.css))
+          /* Back to the words: opening the CSS is a glance, not a move away from the comment. */
+          focus('[data-field="text"]')
+          break
+        }
         case 'name-back': if (draft) { draft.step = 'text'; drawDraft() } else replyBack(); break
         case 'name-post': named(); break
         case 'pick': pickMention(Number(hit.el.dataset.i)); break
@@ -817,21 +1064,15 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
     get open() { return !card.hidden || !!draft },
     get page() { return page },
     get thread() { return thread },
-    showIn(id, slot) {
-      /* From one thread to the next inside the panel: the panel stays on threads (unsent words still nudge). */
-      if (box === slot && thread) { if (unsent()) { nudge(); return false } showThread(id, slot); return true }
-      if (!release()) return false
-      showThread(id, slot)
-      return true
-    },
+
     rich: (m, c) => richText(m, c),
-    onScreen(id) { const c = find(id); return !!c && c.page === page && placeOf(c).found },
+    onScreen(id) { const c = find(id); return !!c && (c.page === page || c.id === thread) && placeOf(c).found },
     quickStatus(id, status) {
       if (!find(id)) return
       void change(store.setStatus(id, status, me)).then(() => status === 'resolved'
         ? say('Resolved', async () => { await change(store.setStatus(id, 'open', me)) })
         : say('Reopened'))
     },
-    destroy() { stop(); unwatch(); clearInterval(pageCheck); clearTimeout(toastTimer) },
+    destroy() { stop(); unwatch(); clearInterval(pageCheck); clearTimeout(toastTimer); document.removeEventListener('click', onPagePress, true) },
   }
 }

@@ -11,6 +11,9 @@
  *  - Libraries that hide "everything else" for a modal set inert/aria-hidden
  *    on our host; those are removed as soon as they appear.
  *  - If a framework re-render removes the host, it is put back.
+ *  - Until the page has loaded it sits at the end of <body>, then moves to <html>. A server-rendered React 18 app
+ *    (Next.js 13, 14) that finds an extra element in <html> while it attaches redraws the whole page and drops it;
+ *    one at the end of <body> it accepts. In <html> afterwards, page rules like `body > *` never reach it.
  */
 import { sheet } from './dom'
 
@@ -49,14 +52,24 @@ export function createHost(tag: string, css: string): Host {
   const autos: Element[] = []
   const isAuto = (t: Element) => ['', 'auto', 'hint'].includes(t.getAttribute('popover')?.toLowerCase() ?? 'manual')
   if (canPopover) try { autos.push(...[...document.querySelectorAll(':popover-open')].filter(isAuto)) } catch { /* no :popover-open */ }
+  let loading = document.readyState !== 'complete' && !!document.body
   const home = (): Element => {
     const dialog = document.querySelector('dialog:modal')
     for (let i = autos.length - 1; i >= 0; i--) {
       const p = autos[i]
       if (p.isConnected && p.matches(':popover-open') && (!dialog || dialog.contains(p))) return p
     }
-    return dialog ?? document.documentElement
+    return dialog ?? (loading && document.body ? document.body : document.documentElement)
   }
+  /* Loaded (or a page whose last image never arrives: 3 s): to <html>. */
+  const loaded = () => {
+    if (!loading) return
+    loading = false
+    clearTimeout(cap)
+    place()
+  }
+  const cap = loading ? window.setTimeout(loaded, 3000) : 0
+  if (loading) addEventListener('load', loaded, { once: true })
   const place = () => {
     const parent = home()
     if (el.parentNode !== parent) {
@@ -100,6 +113,8 @@ export function createHost(tag: string, css: string): Host {
     el, root, ui,
     owns: (e: Event) => e.composedPath().includes(el),
     destroy() {
+      clearTimeout(cap)
+      removeEventListener('load', loaded)
       document.removeEventListener('toggle', onToggle, true)
       tree.disconnect()
       self.disconnect()

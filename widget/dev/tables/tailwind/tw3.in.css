@@ -1,0 +1,6 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+@layer components { .panel { @apply bg-white p-4 rounded-lg; } }
+.legacy-box { background: #004ce6; padding: 4px 8px; color: white; }
+.Card_box__a1b2c { padding: 12px; }

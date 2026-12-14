@@ -1,4 +1,4 @@
-/* Hold Shift: the hovered element's padding (tinted bands), margin (outlined
+/* Hold Option (as in Figma): the hovered element's padding (tinted bands), margin (outlined
    bands outside it) and the gaps between its children, each with its number.
    Keep holding it and move to another element: the first one stays outlined
    and the distance between the two is drawn instead. One key for both. */
@@ -7,11 +7,42 @@ import { clear, h } from './core/dom'
 
 export interface Spacing {
   draw(el: Element): void
-  /** The distance from `from` (where Shift went down) to `to` (under the pointer). */
+  /** The distance from `from` (where Option went down) to `to` (under the pointer). */
   distance(from: Element, to: Element): void
   hide(): void
   readonly on: boolean
 }
+
+/** What Option draws, for both widgets: in their pink (--ix-accent) and mono type (--ix-mono). */
+export const SPACING_CSS = /* css */ `
+/* ---------- hold Option: spacing ---------- */
+.spacing { position: fixed; inset: 0; pointer-events: none; transition: opacity 140ms ease; }
+.spacing[data-state="enter"] { opacity: 0; }
+.spacing[data-state="out"] { opacity: 0; transition-duration: 90ms; }
+.band { position: fixed; }
+.band.padding { background: rgba(255, 61, 138, 0.2); }
+.band.margin { background: rgba(245, 199, 126, 0.28); }
+.band.gap { background: rgba(125, 211, 252, 0.32); }
+.sp-label {
+  position: fixed; transform: translate(-50%, -50%); padding: 1px 5px; border-radius: 4px;
+  /* Every number Option shows, spacing or distance, is one pink chip. */
+  background: var(--ix-accent); color: #fff; font: 600 10px/1.4 var(--ix-mono); white-space: nowrap;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+/* distance between two elements */
+.anchor-box { position: fixed; box-shadow: 0 0 0 1.5px var(--ix-accent); border-radius: 2px; }
+.ruler { position: fixed; background: var(--ix-accent); }
+.ruler.h { height: 1px; }
+.ruler.v { width: 1px; }
+.ruler::before, .ruler::after { content: ''; position: absolute; background: var(--ix-accent); }
+.ruler.h::before, .ruler.h::after { top: -3px; width: 1px; height: 7px; }
+.ruler.h::before { left: 0; } .ruler.h::after { right: 0; }
+.ruler.v::before, .ruler.v::after { left: -3px; height: 1px; width: 7px; }
+.ruler.v::before { top: 0; } .ruler.v::after { bottom: 0; }
+.guide { position: fixed; }
+.guide.h { height: 0; border-top: 1px dashed var(--ix-accent); }
+.guide.v { width: 0; border-left: 1px dashed var(--ix-accent); }
+`
 
 const round = (n: number) => (Math.round(n * 10) / 10).toString()
 

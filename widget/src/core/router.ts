@@ -30,8 +30,16 @@ export type RouterHooks = {
   page(e: Event): 'swallow' | 'stop' | void
 }
 
+/** Events Inspeck makes on a person's behalf (opening a comment's menu for them) reach the page untouched. */
+let through = false
+export function asPerson(fn: () => void): void {
+  through = true
+  try { fn() } finally { through = false }
+}
+
 export function createRouter(host: Host, hooks: RouterHooks): () => void {
   const listener = (e: Event) => {
+    if (through) return
     if (host.owns(e)) {
       hooks.ui(e)
       e.stopImmediatePropagation()

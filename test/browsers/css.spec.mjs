@@ -4,7 +4,7 @@
 import { test, expect } from '@playwright/test'
 import { inspeckOn } from './helpers.mjs'
 
-const PAGES = [...['shadcn', 'mui', 'antd', 'chakra', 'mantine', 'primer'].map(ds => [ds, `tables/systems.html?ds=${ds}`, '#root *']), ['cascade', 'tables/cascade.html', 'body *']]
+const PAGES = [...['shadcn', 'mui', 'antd', 'chakra', 'mantine', 'primer'].map(ds => [ds, `tables/systems.html?ds=${ds}`, '#root *']), ['cascade', 'tables/cascade.html', 'body *'], ['tailwind 3', 'tables/tailwind/tw3.html', 'body *'], ['tailwind 4', 'tables/tailwind/tw4.html', 'body *']]
 
 for (const [name, url, scope] of PAGES) {
   test(`${name}: every CSS line is the one in effect`, async ({ page }) => {

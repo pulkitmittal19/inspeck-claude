@@ -116,11 +116,11 @@ test('the widget is served to a plain script tag, and an unchanged reload is a 3
   assert.equal(again.status, 304)
 })
 
-test('the widget stays small: under 54 KB gzipped (40 before Settings and voice, 45 before Shortcuts, 48 before the robustness round, 52 before finer picking, frames and the phase 3–4 fixes)', async () => {
+test('the widget stays small: under 56 KB gzipped (40 before Settings and voice, 45 before Shortcuts, 48 before the robustness round, 52 before finer picking, frames and the phase 3–4 fixes, 54 before Tailwind classes)', async () => {
   const { gzipSync } = await import('node:zlib')
   const { readFileSync } = await import('node:fs')
   const size = gzipSync(readFileSync(join(root, 'server/dist/widget/inspeck.js')), { level: 9 }).length
-  assert.ok(size < 54 * 1024, `widget is ${Math.round(size / 1024)} KB gzipped`)
+  assert.ok(size < 56 * 1024, `widget is ${Math.round(size / 1024)} KB gzipped`)
 })
 
 test('the dev test page only exists with INSPECK_DEV=1', async () => {
@@ -149,6 +149,31 @@ test('a note from the widget carries its CSS, and Claude reads it as written', a
   assert.match(text, /button\.btn-primary  \(#save\)/)
   assert.match(text, /css +border-radius: var\(--radius-200\);   8px/)
   assert.match(text, /css +padding: 8px 14px;/)
+  await page(s.port, 'DELETE', `/comments/${r.json.comment.id}`)
+})
+
+test('a note from a Tailwind app names the classes behind each value, after the CSS as written', async () => {
+  const note = {
+    note: 'Use the brand blue',
+    page: 'http://localhost:5173/settings',
+    element: { selector: '#save', tag: 'button', text: 'Save', name: 'button' },
+    at: { x: 10, y: 10 },
+    rect: { x: 0, y: 0, w: 60, h: 30 },
+    css: [
+      { property: 'background', value: '#004CE6', class: 'bg-blue-500' },
+      { property: 'padding', value: '0.375rem 0.75rem', resolved: '6px 12px', class: 'py-1.5 px-3' },
+      { property: 'margin', value: 'calc(1.5rem * calc(1 - 0)) 0px 0px', resolved: '24px 0px 0px', class: 'space-y-6 (on the parent)' },
+      { property: 'border-radius', value: '6px', class: 'rounded-[6px]' },
+    ],
+    client: { name: 'widget', version: '0.2.0' },
+  }
+  const r = await page(s.port, 'POST', '/comments', { body: note })
+  assert.equal(r.status, 201)
+  const text = (await s.client.callTool({ name: 'get', arguments: { id: r.json.comment.id } })).content[0].text
+  assert.match(text, /css +background: #004CE6;   class bg-blue-500\n/)
+  assert.match(text, /css +padding: 0\.375rem 0\.75rem;   6px 12px   class py-1\.5 px-3\n/)
+  assert.match(text, /css +margin: .*   24px 0px 0px   class space-y-6 \(on the parent\)\n/)
+  assert.match(text, /css +border-radius: 6px;   class rounded-\[6px\]\n/)
   await page(s.port, 'DELETE', `/comments/${r.json.comment.id}`)
 })
 

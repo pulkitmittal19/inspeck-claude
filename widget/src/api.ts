@@ -3,7 +3,8 @@ import type { SourceAt } from './source'
 import { pageHref, SERVER, TAB_ID, VERSION } from './env'
 import { nativeFetch } from './native'
 
-export interface CssLine { property: string; value: string; resolved?: string }
+/** `class`: the utility classes that set it (Tailwind's), and where they are when not on the element. */
+export interface CssLine { property: string; value: string; resolved?: string; class?: string }
 
 export interface NoteIn {
   note: string
@@ -65,6 +66,8 @@ export async function call<T>(method: string, path: string, body?: unknown): Pro
     res = await nativeFetch(`${SERVER}${path}`, {
       method,
       credentials: 'omit',
+      /* Always fresh: on Back, a page's requests come from the cache while it loads, and Inspeck starts then. */
+      cache: 'no-store',
       headers: { 'x-inspeck': '1', ...(body ? { 'content-type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout?.(CALL_LIMIT_MS),

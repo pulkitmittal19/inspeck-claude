@@ -1,6 +1,6 @@
 /* The first-run tour and every shortcut on the Shortcuts list, really pressed, on a fresh Mac (a notes folder of
  * its own): the tour shows once with its three steps and is never shown again, not after a reload nor in another
- * app; I, C, hold ⇧, ↑/↓, F, hold Space and Esc each do what the list says; and the Shortcuts page lights each key. */
+ * app; I, C, hold ⌥, ↑/↓, F, hold Space and Esc each do what the list says; and the Shortcuts page lights each key. */
 import { test, expect } from '@playwright/test'
 import { ready, world } from './hosts-lib.mjs'
 
@@ -54,7 +54,7 @@ test('Skip ends the tour for good too', async ({ context }) => {
   expect(await tour(p)).toBeNull()
 })
 
-test('each shortcut on the list does what it says: I, C, hold ⇧, ↑/↓, F, hold Space, Esc; and the Shortcuts page lights each key', async ({ context }) => {
+test('each shortcut on the list does what it says: I, C, hold ⌥, ↑/↓, F, hold Space, Esc; and the Shortcuts page lights each key', async ({ context }) => {
   const A = w.app('alpha', 5301)
   await w.chat('one', A.dir)
   await w.up()
@@ -90,10 +90,10 @@ test('each shortcut on the list does what it says: I, C, hold ⇧, ↑/↓, F, h
   await p.keyboard.press('ArrowDown'); await p.waitForTimeout(300)
   expect((await state()).target, 'and back').toBe('card-price')
 
-  /* Hold ⇧: spacing shows while held, and goes on release. */
-  await p.keyboard.down('Shift'); await p.waitForTimeout(400)
+  /* Hold ⌥: spacing shows while held, and goes on release. */
+  await p.keyboard.down('Alt'); await p.waitForTimeout(400)
   expect(await shadow(p, root => { const s = root.querySelector('.spacing'); return !!s && !s.hidden })).toBe(true)
-  await p.keyboard.up('Shift'); await p.waitForTimeout(300)
+  await p.keyboard.up('Alt'); await p.waitForTimeout(300)
   expect(await shadow(p, root => { const s = root.querySelector('.spacing'); return !s || s.hidden })).toBe(true)
 
   /* Hold Space: a click goes to the app (its button works), and no note opens; Inspeck stays on. */
@@ -132,7 +132,7 @@ test('each shortcut on the list does what it says: I, C, hold ⇧, ↑/↓, F, h
   await tap(p, '[data-action="settings"]')
   await tap(p, '[data-page="keys"]')
   await p.waitForTimeout(400)
-  for (const [key, cap] of [['c', 'c'], ['f', 'f'], ['p', 'p'], ['ArrowUp', 'arrowup'], ['Shift', 'shift']]) {
+  for (const [key, cap] of [['c', 'c'], ['f', 'f'], ['p', 'p'], ['ArrowUp', 'arrowup'], ['Alt', 'alt']]) {
     await p.keyboard.down(key); await p.waitForTimeout(150)
     expect(await shadow(p, (root, cap) => root.querySelector(`.settings .cap[data-k="${cap}"]`)?.hasAttribute('data-down'), cap), `${key} lights its keycap`).toBe(true)
     await p.keyboard.up(key); await p.waitForTimeout(150)

@@ -3,7 +3,7 @@
  * Closed, the page is untouched: one small Inspeck button in the corner. Open (the button, or C), the pointer
  * picks what it's over exactly as the notes widget does in Claude Code (core/pick: the smallest real thing,
  * words as their own part, ↑ ↓ to the parent or child, through invisible layers and into tooltips), and a press
- * chooses it. Holding Space lets clicks reach the page. The button can be dragged anywhere, and stays put.
+ * chooses it. Holding Space lets clicks reach the page. Holding Option measures, as in the plugin and Figma (../spacing). The button can be dragged anywhere, and stays put.
  *
  * This part is the shell and picking; the comment box, pins, threads and the comments panel build on `chosen`.
  */
@@ -12,7 +12,8 @@ import { actionOf, createRouter } from '../core/router'
 import { createOutline, type Outline } from '../core/outline'
 import { createMarquee, type Box, type Marquee } from '../core/marquee'
 import { childToward, clickThroughAt, elementAt, paints, parentOf, pickable, snap, textAt } from '../core/pick'
-import { h, typingOnPage } from '../core/dom'
+import { h, isEditable, typingOnPage } from '../core/dom'
+import { createSpacing, type Spacing } from '../spacing'
 import { enter, leave } from '../core/anim'
 import { nextFrame } from '../core/frame'
 import { addressOf, areaAddressOf } from '../core/address'
@@ -50,6 +51,10 @@ export class LiveApp {
   comments: Comments
   panel: Panel
   private outline: Outline
+  private spacing: Spacing
+  /** Option is held: the hovered element's spacing; from where it went down, the distance to any other. */
+  private measuring = false
+  private measureFrom: Element | null = null
   private marquee: Marquee
   private unroute: () => void
   private bar: HTMLDivElement
@@ -75,6 +80,7 @@ export class LiveApp {
     const ui = this.host.ui
     ui.className = 'lx'
     this.outline = createOutline(ui)
+    this.spacing = createSpacing(ui)
     this.marquee = createMarquee(ui, this.host.el, () => {})
     this.shield = h('div', { class: 'shield', hidden: true })
     this.bar = h('div', { class: 'tb', role: 'toolbar', 'aria-label': 'Inspeck comments' },
@@ -90,8 +96,8 @@ export class LiveApp {
     this.tip = h('div', { class: 'tip', role: 'tooltip' })
     ui.append(this.shield, this.bar, this.hint, this.tip)
     this.comments = createComments(ui, store, me, {
-      done: () => this.unchoose(), count: n => this.setCount(n), changed: () => this.showHint(),
-      listed: () => this.panel?.refresh(), back: () => this.panel?.back(),
+      done: () => this.unchoose(), count: n => this.setCount(n), changed: () => { this.showHint(); this.panel?.refresh() },
+      listed: () => this.panel?.refresh(), back: () => this.panel?.refresh(),
     })
     this.panel = createPanel(ui, this.comments, me, on => {
       this.bar.querySelector('.inbox')?.classList.toggle('on', on)
@@ -117,6 +123,7 @@ export class LiveApp {
     if (on) { this.showHint(); if (this.pointer.x >= 0) this.schedulePick() }
     else {
       this.setThrough(false)
+      this.setMeasuring(false)
       this.chosen = null
       this.marquee.hide()
       this.setTarget(null)
@@ -136,8 +143,8 @@ export class LiveApp {
   private hintWords(through: boolean): Array<string | HTMLElement> {
     const dot = () => h('i', { 'aria-hidden': 'true' }, '·')
     return through
-      ? ['Using the page', dot(), 'let go of', h('kbd', {}, 'Space'), 'to comment']
-      : ['Click to comment', dot(), 'hold', h('kbd', {}, 'Space'), 'to use the page']
+      ? ['Using the page', dot(), 'let go of', h('kbd', {}, 'Space'), 'to inspect or comment']
+      : ['Click to inspect or comment', dot(), 'hold', h('kbd', {}, 'Space'), 'to use the page']
   }
 
   private showHint(): void {
@@ -159,13 +166,14 @@ export class LiveApp {
     this.placeHint()
   }
 
-  /** The hint sits over the button's right edge (its left edge if that runs off the page), above it unless near the top. */
+  /** The hint ends at the button's right edge, kept 8px inside the window either way (on a narrow screen it wraps,
+      see .hint), above the button unless near the top. */
   private placeHint = (): void => {
+    /* Measured from the left edge, where it has the whole width: its size, not one squeezed by where it last was. */
+    this.hint.style.left = '0px'
     const t = this.bar.getBoundingClientRect(), w = this.hint.offsetWidth, hh = this.hint.offsetHeight
-    const right = innerWidth - t.right
-    this.hint.style.left = t.right - w >= 8 ? `${t.right - w}px` : `${Math.max(8, t.left)}px`
+    this.hint.style.left = `${Math.max(8, Math.min(t.right - w, innerWidth - w - 8))}px`
     this.hint.style.top = t.top > hh + 16 ? `${t.top - hh - 8}px` : `${t.bottom + 8}px`
-    void right
   }
 
   private dragFrom(p: PointerEvent): void {
@@ -238,6 +246,25 @@ export class LiveApp {
     this.cover(el)
     if (el) this.outline.show(el, this.textPick)
     else this.outline.hide()
+    if (this.measuring && el) this.measure(el)
+  }
+
+  /* ---------- Option: spacing, as the plugin measures it ---------- */
+
+  private setMeasuring(on: boolean): void {
+    if (on === this.measuring) return
+    this.measuring = on
+    this.measureFrom = on ? this.target : null
+    if (on && this.target) this.measure(this.target)
+    else this.spacing.hide()
+  }
+
+  /** The element Option went down on shows its own spacing; any other, its distance from it. */
+  private measure(el: Element): void {
+    if (this.measureFrom && !this.measureFrom.isConnected) this.measureFrom = null
+    this.measureFrom ??= el
+    if (el === this.measureFrom) this.spacing.draw(el)
+    else this.spacing.distance(this.measureFrom, el)
   }
 
   /** A frame from another site takes every move and click: while it's the pick, a shield lies over it. */
@@ -261,6 +288,8 @@ export class LiveApp {
     this.through = on
     this.host.ui.querySelector('.outline')?.toggleAttribute('data-through', on)
     this.hint.replaceChildren(...this.hintWords(on))
+    /* New words, new width: kept ending at the button and inside the window. */
+    if (!this.hint.hidden) this.placeHint()
   }
 
   /* ---------- choosing ---------- */
@@ -272,6 +301,7 @@ export class LiveApp {
     this.rest = null
     if (!this.stepped || raw !== this.raw) { this.raw = raw; this.stepped = false; this.pickAt(raw, p.clientX, p.clientY) }
     if (!this.target) return
+    this.setMeasuring(false)
     this.chosen = { kind: 'element', el: this.target, words: this.textPick, address: addressOf(this.target, this.textPick) }
     this.showHint()
     this.comments.compose(this.chosen)
@@ -310,6 +340,7 @@ export class LiveApp {
     }
     if (e.type === 'keydown') this.onKey(e as KeyboardEvent)
     if (e.type === 'keyup' && (e as KeyboardEvent).code === 'Space' && this.through) { this.setThrough(false); this.schedulePick() }
+    if (e.type === 'keyup' && (e as KeyboardEvent).key === 'Alt') this.setMeasuring(false)
   }
   private dragged = false
   private blocked = false
@@ -335,11 +366,15 @@ export class LiveApp {
     /* The panel being dragged by its header carries on over the page; a press on the page puts its menu away. */
     if ((e.type === 'pointermove' || e.type === 'pointerup' || e.type === 'pointerdown') && this.panel.handle(e)) return 'swallow'
     if (e.type === 'keyup' && (e as KeyboardEvent).code === 'Space' && this.through) { this.setThrough(false); this.schedulePick(); return }
-    if (e.type === 'blur' && e.target === window && this.through) this.setThrough(false)
+    /* Measured: the release is Inspeck's (on Windows, Alt alone would open the browser's menu). */
+    if (e.type === 'keyup' && (e as KeyboardEvent).key === 'Alt' && this.measuring) { this.setMeasuring(false); return 'swallow' }
+    if (e.type === 'blur' && e.target === window) { if (this.through) this.setThrough(false); this.setMeasuring(false) }
     if (e.type === 'pointermove') {
       const p = e as PointerEvent
       this.pointer = { x: p.clientX, y: p.clientY }
       if (!this.open) return
+      /* The pointer says whether Option is down, even when the page doesn't have the keyboard or a key-up was missed. */
+      if (p.altKey !== this.measuring && (!p.altKey || !this.chosen)) this.setMeasuring(p.altKey)
       if (this.areaMove(p)) return 'swallow'
       this.schedulePick()
       return
@@ -376,6 +411,7 @@ export class LiveApp {
     const d = this.down
     this.down = null
     if (this.marquee.dragging) {
+      this.setMeasuring(false)
       const { box, members } = this.marquee.end()
       if (members.length === 1) {
         this.marquee.hide()
@@ -394,6 +430,13 @@ export class LiveApp {
   }
 
   private onKey(e: KeyboardEvent): 'swallow' | 'stop' | void {
+    /* Option types nothing on its own, so it measures even with the page's own field focused; not in Inspeck's
+       own (your name), nor with a comment box open. As in Figma. */
+    if (e.key === 'Alt') {
+      const own = e.composedPath().includes(this.host.el) && isEditable(e.composedPath()[0] as Element)
+      if (this.open && !this.chosen && !own) this.setMeasuring(true)
+      return
+    }
     const typing = typingOnPage(e)
     if (typing) return
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey

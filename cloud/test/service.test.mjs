@@ -130,7 +130,7 @@ test('what a browser sends is checked: words, sizes, shapes; and old widgets are
   assert.equal(c.messages[0].text, '<img src=x onerror=alert(1)>')
 })
 
-test('the owner key, and only it, switches addresses, marks fixed, and deletes', async () => {
+test('the owner key, and only it, switches addresses, resolves, and deletes', async () => {
   const p = await project(), q = await project()
   assert.equal((await owner(p, 'GET', '')).status, 200)
   assert.equal((await owner(p, 'GET', '', null, q.ownerKey)).status, 401, 'another project\'s key')
@@ -142,10 +142,11 @@ test('the owner key, and only it, switches addresses, marks fixed, and deletes',
   const me = person('Rahul')
   const c1 = await (await add(p, me, 'One')).json()
   await add(p, me, 'Two')
-  let r = await owner(p, 'PATCH', `/comments/${c1.id}`, { fixed: true, status: 'resolved' })
-  const fixed = await r.json()
-  assert.ok(fixed.fixed.at)
-  assert.equal(fixed.status, 'resolved')
+  let r = await owner(p, 'PATCH', `/comments/${c1.id}`, { status: 'resolved' })
+  const done = await r.json()
+  assert.equal(done.status, 'resolved')
+  /* The old "fixed" mark is no longer kept: sent anyway, it changes nothing. */
+  assert.equal((await (await owner(p, 'PATCH', `/comments/${c1.id}`, { fixed: true })).json()).fixed, undefined)
   assert.equal((await owner(p, 'GET', '/comments')).status, 200)
   assert.equal((await (await owner(p, 'GET', '')).json()).open, 1)
   assert.equal((await owner(p, 'DELETE', `/comments/${c1.id}`)).status, 200)
