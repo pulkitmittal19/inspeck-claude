@@ -12,6 +12,7 @@ import { actionOf } from './core/router'
 import { cancelFrame, nextFrame } from './native'
 import { listen, voiceReady, warmVoice, type Listening, type VoiceEvent } from './voice'
 import { isHashRoute } from './env'
+import { CANT_REACH } from './api'
 
 const GAP = 8
 const EDGE = 8
@@ -19,7 +20,7 @@ const MAX_NOTE_LINES = 4
 const PLACEHOLDER = 'Add a note for Claude…'
 /** The most one note holds (the plugin keeps to it too): about a page, an easy read for Claude. */
 const NOTE_MAX = 4000
-const FULL = 'That’s the most one note can hold. Add another note to continue.'
+const FULL = 'Note is full. Continue in a new one.'
 /** If the last words haven't settled this long after you stop, keep what came through. */
 const FINISH_MS = 5000
 /** A start takes about 0.35–0.7 s (macOS opening the mic, loading the speech model); words before it are lost.
@@ -82,6 +83,9 @@ export interface Card {
 const tool = (action: string, icon: keyof typeof ICONS, label: string) =>
   h('button', { type: 'button', class: 'tool', 'data-action': action, 'aria-label': label, 'data-tip': label }, svg(ICONS[icon], 16, 1.875))
 
+/** Inspeck out of reach, said in one line: what didn't happen, then the one thing to do. */
+const offline = (err: unknown, what: string) => (err as Error).message === CANT_REACH ? `${what} Open a Claude chat, then retry.` : (err as Error).message
+
 export { shortLabel }
 /** The CSS, sizes and colours written as chosen in Settings. */
 export const renderCss = (d: Description) => drawCss(d, prefs.get())
@@ -143,7 +147,7 @@ export function createCard(ui: HTMLElement): Card {
   let desc: Description | null = null
   let opts: PinOptions | null = null
   let parts: {
-    cssWrap: HTMLElement | null; noteWrap: HTMLElement; footWrap: HTMLElement; statusWrap: HTMLElement; status: HTMLElement
+    cssWrap: HTMLElement | null; noteWrap: HTMLElement; statusWrap: HTMLElement; status: HTMLElement
     note: HTMLTextAreaElement; send: HTMLButtonElement
   } | null = null
   let busy = false
@@ -171,6 +175,10 @@ export function createCard(ui: HTMLElement): Card {
     if (!parts) return
     const t = parts.note
     t.style.height = '20px'
+    /* Measured with the buttons beside it: once the words wrap there, they get the full width and the buttons a row below. */
+    const row = rowOf()
+    row?.removeAttribute('data-multi')
+    row?.toggleAttribute('data-multi', t.scrollHeight > 24)
     t.style.height = `${Math.min(t.scrollHeight, 20 * MAX_NOTE_LINES)}px`
     edges()
   }
@@ -223,14 +231,13 @@ export function createCard(ui: HTMLElement): Card {
      shows them again, ready to edit. */
 
   const rowOf = () => parts?.note.closest<HTMLElement>('.note') ?? null
-  /* The mic sits in the footer under the box, beside send. */
-  const micOf = () => el.querySelector<HTMLElement>('.note-foot .mic')
+  /* The mic sits in the field, beside send. */
+  const micOf = () => el.querySelector<HTMLElement>('.note .mic')
   const layerOf = () => rowOf()?.querySelector<HTMLElement>('.voice-text') ?? null
 
   /** The row says voice is on (the text box hands its text to the layer, send keeps quiet); the mic says how. */
   const voiceState = (state: 'loading' | 'listening' | 'finishing' | null) => {
     const row = rowOf(), mic = micOf()
-    /* The card carries it too: the footer says "Listening" while it hears you. */
     el.toggleAttribute('data-voice', !!state)
     el.toggleAttribute('data-listening', state === 'listening')
     if (!row || !mic) return
@@ -463,8 +470,6 @@ export function createCard(ui: HTMLElement): Card {
     sync()
     try {
       const r = await opts.onSend(text)
-      /* The footer gives way to the confirmation, then the card bows out. */
-      setOpen(parts.footWrap, false)
       /* Waiting for Claude to be asked, it's added to the page; with Auto-send notes to Claude on, it's gone to Claude. */
       const waits = prefs.get().send === 'ask'
       status(opts.existing ? 'Saved' : `${waits ? 'Added' : 'Sent to Claude'}${r ? ` as #${r.n}` : ''}`, 'ok')
@@ -475,7 +480,7 @@ export function createCard(ui: HTMLElement): Card {
         done.onClose()
       }, SENT_HOLD_MS)
     } catch (err) {
-      status((err as Error).message, 'error')
+      status(offline(err, 'Not saved.'), 'error')
       play(el, 'data-pulse', 300)
     } finally {
       busy = false
@@ -527,7 +532,9 @@ export function createCard(ui: HTMLElement): Card {
       let head: HTMLDivElement
       let cssWrap: HTMLDivElement | null = null
       /* Copy appears once a note has been added (opened again from its pin); Esc or a click away closes. */
-      const tools = o.existing ? [h('span', { class: 'tools' }, tool('copy', 'copy', 'Copy details'))] : []
+      const del = o.existing && o.onDelete ? tool('delete', 'trash', 'Delete note') : null
+      del?.classList.add('del')
+      const tools = o.existing ? [h('span', { class: 'tools' }, tool('copy', 'copy', 'Copy details'), del)] : []
       if (desc) {
         /* The whole head is the fold toggle, so it's always in the same place. */
         const chevron = h('span', { class: 'chev', 'aria-hidden': 'true' }, svg(ICONS.chevron, 12, 2.5))
@@ -545,7 +552,7 @@ export function createCard(ui: HTMLElement): Card {
       if (o.existing) note.value = o.existing.note
       else if (o.draft) note.value = o.draft
       const sendLabel = o.existing ? 'Save note' : prefs.get().send === 'ask' ? 'Add note' : 'Send to Claude'
-      const sendBtn = h('button', { type: 'button', class: 'send', 'data-action': 'send', 'aria-label': sendLabel, 'data-tip': sendLabel, disabled: true }, svg(o.existing ? ICONS.check : ICONS.arrowUp, 16, 1.875))
+      const sendBtn = h('button', { type: 'button', class: 'send', 'data-action': 'send', 'aria-label': sendLabel, 'data-tip': sendLabel, disabled: true }, svg(o.existing ? ICONS.check : ICONS.send, 12, 2.5))
       /* The pinned parts start closed and open on the next frame, so the card
          grows from what you were just hovering into the note. */
       /* Voice, where this Mac can do it: a mic beside send, holding its glyph and three level bars in one spot. */
@@ -555,22 +562,17 @@ export function createCard(ui: HTMLElement): Card {
         : null
       const field = h('div', { class: 'note-field' }, note, mic ? h('div', { class: 'voice-text', 'aria-hidden': 'true' }) : null)
       if (mic) warmVoice()
-      /* The box holds only the words; under it, a footer: Delete (or "Listening") on the left, the mic and send on the right. */
-      const noteWrap = reveal('note-wrap', false, h('div', { class: 'note' }, field))
+      /* One field: the words, then the mic and send inside it, beside them or (once they wrap) on a row under them. */
+      const noteWrap = reveal('note-wrap', false, h('div', { class: 'note' }, field, h('div', { class: 'note-acts' }, mic, sendBtn)))
       const statusEl = h('div', { class: 'status', role: 'status' })
       const statusWrap = reveal('status-wrap quick', false, statusEl)
-      const footer = h('div', { class: 'note-foot' },
-        o.onDelete ? h('button', { type: 'button', class: 'link', 'data-action': 'delete' }, svg(ICONS.trash, 16, 1.875), 'Delete') : null,
-        h('span', { class: 'listening', 'aria-hidden': 'true' }, h('i', {}), 'Listening'),
-        h('span', { class: 'end' }, mic, sendBtn))
-      const footWrap = reveal('foot-wrap', false, footer)
       micTip = h('div', { class: 'card-tip', role: 'tooltip' })
       micTipFor = null
       el.removeAttribute('data-voice')
       el.removeAttribute('data-listening')
-      el.append(head, ...(cssWrap ? [cssWrap] : []), noteWrap, statusWrap, footWrap, micTip)
+      el.append(head, ...(cssWrap ? [cssWrap] : []), noteWrap, statusWrap, micTip)
       el.querySelectorAll<HTMLElement>('[data-tip]').forEach(tipOnHover)
-      parts = { cssWrap, noteWrap, footWrap, statusWrap, status: statusEl, note, send: sendBtn }
+      parts = { cssWrap, noteWrap, statusWrap, status: statusEl, note, send: sendBtn }
       full = false
       if (!wasShowing) enter(el)
       sync()
@@ -580,7 +582,6 @@ export function createCard(ui: HTMLElement): Card {
       focusNote()
       nextFrame(() => {
         setOpen(noteWrap, true)
-        setOpen(footWrap, true)
         if (parts?.note === note && (el.getRootNode() as ShadowRoot).activeElement !== note) focusNote()
       })
     },
@@ -685,7 +686,7 @@ export function createCard(ui: HTMLElement): Card {
             }
             break
           case 'delete':
-            if (opts.onDelete) void opts.onDelete().then(() => opts?.onClose(), err => status((err as Error).message, 'error'))
+            if (opts.onDelete) void opts.onDelete().then(() => opts?.onClose(), err => status(offline(err, 'Not deleted.'), 'error'))
             break
         }
         return true

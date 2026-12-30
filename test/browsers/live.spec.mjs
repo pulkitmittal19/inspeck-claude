@@ -4,7 +4,7 @@
  * so it runs as it would on a real host. Its picking is checked against the same cases as the notes widget's
  * (picking.spec.mjs), on the same page: the two must pick the same element at the same spot. */
 import { test, expect } from '@playwright/test'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const cloud = join(import.meta.dirname, '..', '..', 'cloud')
@@ -661,8 +661,12 @@ test.describe('comments panel', () => {
     await expect(slot.locator('.msg').last().locator('.who b')).toHaveText('Priya Sharma')
   })
 
-  test('the panel moves by its header and stays where it was left', async ({ page }) => {
+  test('All comments always opens at the top right: moved by its header, closed and opened, or after a reload', async ({ page }) => {
+    const corner = async () => { await page.waitForTimeout(400); const b = await panel(page).boundingBox(); return [Math.round(1280 - b.x - b.width), Math.round(b.y)] }
+    /* A place kept from before (it used to stay where it was dragged) counts for nothing. */
+    await page.evaluate(() => localStorage.setItem('inspeck-live:panel', '{"r":480,"t":300}'))
     await openPanel(page)
+    expect(await corner()).toEqual([12, 12])
     await page.waitForTimeout(400) /* settled: it arrives with a small scale */
     const before = await panel(page).boundingBox()
     await page.mouse.move(before.x + 60, before.y + 18)
@@ -671,10 +675,24 @@ test.describe('comments panel', () => {
     await page.mouse.up()
     const after = await panel(page).boundingBox()
     expect(Math.round(before.x - after.x)).toBeGreaterThan(300)
-    await page.reload(); await ready(page); await page.keyboard.press('c'); await openPanel(page)
+    /* A row's thread and its replies leave it where it was dragged while it's open. */
+    await rows(page).nth(0).click()
     await page.waitForTimeout(400)
-    const kept = await panel(page).boundingBox()
-    expect(Math.abs(kept.x - after.x)).toBeLessThan(2)
+    expect(Math.abs((await panel(page).boundingBox()).x - after.x)).toBeLessThan(2)
+    await openPanel(page); await expect(panel(page)).toBeHidden()
+    await openPanel(page)
+    expect(await corner()).toEqual([12, 12])
+    await page.reload(); await ready(page); await page.keyboard.press('c'); await openPanel(page)
+    expect(await corner()).toEqual([12, 12])
+  })
+
+  test('with the Inspeck button dragged to the top right, All comments opens just under it', async ({ page }) => {
+    await page.evaluate(() => localStorage.setItem('inspeck-live:pos', JSON.stringify({ r: 16, b: innerHeight - 60 })))
+    await page.reload(); await ready(page); await page.keyboard.press('c'); await page.waitForTimeout(500)
+    await openPanel(page); await page.waitForTimeout(400)
+    const tb = await shadow(page).locator('.tb').boundingBox(), b = await panel(page).boundingBox()
+    expect(Math.round(b.y - tb.y - tb.height)).toBe(8)
+    expect(Math.round(1280 - b.x - b.width)).toBe(12)
   })
 
   test('a comment on another page opens there, on its thread', async ({ page }) => {
@@ -1406,5 +1424,202 @@ test.describe('edge cases: notices, lines under a field, copy', () => {
     gaps.sort((a, b) => a - b)
     const p90 = gaps[Math.floor(gaps.length * 0.9)]
     expect(p90, `90th percentile frame ${p90.toFixed(1)} ms`).toBeLessThan(50)
+  })
+})
+
+/* ---------- round 3: a read through the code for ways a comment loses its place ---------- */
+
+test.describe('comments that lose their place', () => {
+  const URL0 = `${SITE}/dev/northstar.html`
+  const LIVE = '<script src="/public/live.js" data-project="dev" data-store="memory" data-dev async></script>'
+  const doc = body => `<!doctype html><html><body style="font:16px system-ui;margin:40px">${body}${LIVE}</body></html>`
+  const on = (id, element, extra = {}) => wide(seeded({ id, url: URL0, element, ...extra }))
+  const pinOf = (page, id) => shadow(page).locator(`.pin[data-id="${id}"]`)
+  const where = page => shadow(page).locator('.card.thread .where')
+  const rowOf = (page, id) => shadow(page).locator(`.panel .p-row[data-id="${id}"]`)
+  const openRow = async (page, id) => { await shadow(page).locator('[data-action="inbox"]').click(); await rowOf(page, id).click() }
+  const me = page => page.addInitScript(() => localStorage.setItem('inspeck-live:me', JSON.stringify({ id: 'me-1', secret: 's', name: 'Rahul' })))
+  /** The pin is at an element's top-right corner. */
+  const near = (page, id, sel) => page.evaluate(({ id, sel }) => {
+    const b = document.querySelector(sel).getBoundingClientRect()
+    const p = document.querySelector('inspeck-live').shadowRoot.querySelector(`.pin[data-id="${id}"]`).getBoundingClientRect()
+    const x = p.left + p.width / 2, y = p.top + p.height / 2
+    return x >= b.left - 4 && x <= b.right + 14 && y >= b.top - 14 && y <= b.bottom
+  }, { id, sel })
+  const go = async (page, html, list = []) => { await site(page, html); if (list.length) await seed(page, list); await page.goto(URL0); await ready(page) }
+  /** Drag an area from one point to another. */
+  const drag = async (page, from, to) => {
+    await page.mouse.move(from[0], from[1]); await page.mouse.down()
+    await page.mouse.move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, { steps: 4 }); await page.mouse.move(to[0], to[1], { steps: 4 }); await page.mouse.up()
+  }
+
+  test('an app that drops its #view when it loads, and the element is gone: the page loads at most once more, never again and again', async ({ page }) => {
+    let loads = 0
+    page.on('request', r => { if (r.isNavigationRequest() && r.frame() === page.mainFrame()) loads++ })
+    await go(page, doc('<h1>Home</h1><script>if (location.hash) history.replaceState(null, "", location.pathname + location.search)</script>'),
+      [on('c-x', { selector: '#gone', tag: 'button', text: 'Removed button' }, { url: `${URL0}#details` })])
+    await page.keyboard.press('c')
+    await openRow(page, 'c-x')
+    await page.waitForTimeout(7000)
+    expect(loads, 'the first load, and one more to bring its view back').toBeLessThanOrEqual(2)
+    await ready(page)
+    await expect(where(page)).toContainText('Can’t find what this comment is on')
+  })
+
+  test('a link opened on an app that tidies its address before Inspeck reads it still opens its comment, once', async ({ page }) => {
+    await site(page, doc('<h1>Home</h1><script>history.replaceState(null, "", location.pathname)</script>'))
+    await seed(page, [on('c-h', { selector: 'h1', tag: 'h1', text: 'Home' })])
+    await page.goto(`${URL0}?inspeck=c-h`); await ready(page)
+    await expect(shadow(page).locator('.card.thread')).toBeVisible()
+    await page.reload(); await ready(page)
+    await page.waitForTimeout(400)
+    await expect(shadow(page).locator('.card.thread')).toBeHidden()
+  })
+
+  test('a link to a comment that was deleted says so', async ({ page }) => {
+    await site(page, doc('<h1>Home</h1>')); await seed(page, [on('c-h', { selector: 'h1', tag: 'h1', text: 'Home' })])
+    await page.goto(`${URL0}?inspeck=c-nope`); await ready(page)
+    await expect(shadow(page).locator('.toast')).toHaveText('That comment was deleted.')
+  })
+
+  test('a label whose number changed is still the same label; "Order #3" is never "Order #30"', async ({ page }) => {
+    await go(page, doc('<h1>Contacts</h1><nav><button>All (13)</button> <button>Archived (2)</button></nav><div><p>Order #30</p><p>Order #31</p></div>'), [
+      on('c-tab', { selector: 'nav > button:nth-of-type(1)', tag: 'button', text: 'All (12)' }),
+      on('c-order', { selector: 'div > p:nth-of-type(1)', tag: 'p', text: 'Order #3' }),
+    ])
+    await page.keyboard.press('c')
+    await expect(pinOf(page, 'c-tab')).toBeVisible()
+    expect(await near(page, 'c-tab', 'nav > button')).toBe(true)
+    await expect(pinOf(page, 'c-order')).toBeHidden()
+  })
+
+  test('an area keeps its place when something is added above it, as a single element does', async ({ page }) => {
+    await go(page, doc('<main><section><h2>New banner</h2><p>Just added</p></section><section><h2>Pricing plans</h2><p id="x">Pick one that fits</p></section></main>'), [
+      on('c-area', { selector: 'main > section:nth-of-type(1)', tag: 'section', name: '2 elements' }, { group: [
+        { selector: 'main > section:nth-of-type(1) > h2', tag: 'h2', text: 'Pricing plans' }, { selector: 'main > section:nth-of-type(1) > p', tag: 'p', text: 'Pick one that fits' }] }),
+    ])
+    await page.keyboard.press('c')
+    await expect(pinOf(page, 'c-area')).toBeVisible()
+  })
+
+  test('an area drawn over empty space has a pin where it was drawn', async ({ page }) => {
+    await me(page)
+    await go(page, doc('<h1>Home</h1><div id="blank" style="height:500px"></div>'))
+    await page.keyboard.press('c')
+    await drag(page, [300, 250], [500, 350])
+    await page.keyboard.type('Something is missing here'); await page.keyboard.press('Enter')
+    await expect.poll(async () => (await comments(page)).length).toBe(1)
+    const [c] = await comments(page)
+    expect(c.group).toEqual([])
+    await expect(pinOf(page, c.id)).toBeVisible()
+    await page.waitForTimeout(400) /* settled: it arrives with a small scale */
+    const b = await pinOf(page, c.id).boundingBox()
+    expect(Math.abs(b.x + 12 - 500)).toBeLessThan(3)
+    expect(Math.abs(b.y + 12 - 250)).toBeLessThan(3)
+    await page.waitForTimeout(900)
+    await expect(where(page)).toBeHidden()
+  })
+
+  test('an area drawn inside a modal: with the modal closed its pin waits on the button, and opening it opens the modal', async ({ page }) => {
+    await me(page); await site(page)
+    await page.goto(`${SITE}/dev/screens.html`); await ready(page)
+    await page.locator('#open-profile').click()
+    const t = await page.locator('#profile h2').boundingBox(), r = await page.locator('#profile .tabs').boundingBox()
+    await page.keyboard.press('c')
+    await drag(page, [t.x - 6, t.y - 4], [r.x + r.width + 6, r.y + r.height + 4])
+    await page.keyboard.type('Too tight'); await page.keyboard.press('Enter')
+    await expect.poll(async () => (await comments(page)).length).toBe(1)
+    const [c] = await comments(page)
+    expect(c.group.length).toBe(2)
+    expect(c.element.within).toBe('Edit profile')
+    await page.evaluate(() => window.__INSPECK_LIVE__.app.setOpen(false))
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.dialog')).toHaveCount(0)
+    await page.evaluate(() => window.__INSPECK_LIVE__.app.setOpen(true))
+    await expect(pinOf(page, c.id)).toBeVisible()
+    expect(await near(page, c.id, '#open-profile')).toBe(true)
+    await openRow(page, c.id)
+    await expect(page.locator('#profile .tabs')).toBeVisible()
+    await expect.poll(() => near(page, c.id, '#profile h2')).toBe(true)
+  })
+
+  test('the same button on another tab: the pin stays with its own tab', async ({ page }) => {
+    await me(page)
+    /* One panel drawn for the tab that's chosen, as Radix draws them: Save is in the same place on both. */
+    await go(page, doc(`<h1>Settings</h1><div role="tablist"><button role="tab" id="t-billing" aria-controls="p-billing" aria-selected="true">Billing</button><button role="tab" id="t-team" aria-controls="p-team" aria-selected="false">Team</button></div><div id="slot"></div>
+<script>const slot = document.getElementById('slot')
+function show(n) { for (const t of document.querySelectorAll('[role=tab]')) t.setAttribute('aria-selected', String(t.id === 't-' + n)); slot.innerHTML = '<div role="tabpanel" id="p-' + n + '" aria-labelledby="t-' + n + '"><button class="save">Save changes</button></div>' }
+document.addEventListener('click', e => { const t = e.target.closest('[role=tab]'); if (t) show(t.id.slice(2)) }); show('billing')</script>`))
+    await page.keyboard.press('c')
+    await choose(page, '.save')
+    await page.keyboard.type('Wrong colour'); await page.keyboard.press('Enter')
+    await expect.poll(async () => (await comments(page)).length).toBe(1)
+    const [c] = await comments(page)
+    expect(c.element.within).toBe('Billing')
+    await page.evaluate(() => { window.__INSPECK_LIVE__.app.comments.close(); show('team') })
+    /* On Team it waits on the Billing tab, never on Team's Save. */
+    await expect.poll(() => near(page, c.id, '#t-billing')).toBe(true)
+    await openRow(page, c.id)
+    await expect(page.locator('#p-billing .save')).toBeVisible()
+    await expect.poll(() => near(page, c.id, '.save')).toBe(true)
+  })
+
+  for (const [kind, name] of [['radix-dialog', 'Radix and shadcn'], ['headless-dialog', 'Headless UI'], ['mui-dialog', 'MUI'], ['antd-modal', 'Ant Design']]) {
+    test(`a real ${name} modal over the page: pins behind it hide, and opening a comment behind it closes it`, async ({ page }) => {
+      const tables = join(import.meta.dirname, '..', '..', 'widget', 'dev', 'tables')
+      test.skip(!existsSync(join(tables, 'overlays-bundle.js')), 'the overlays bundle is built locally')
+      await site(page, `<!doctype html><html><head><script>window.process={env:{NODE_ENV:'production'}}</script></head><body><div id="root"></div><script src="/lib.js"></script>${LIVE}</body></html>`)
+      await page.route(`${SITE}/lib.js`, r => r.fulfill({ contentType: 'text/javascript', body: readFileSync(join(tables, 'overlays-bundle.js')) }))
+      await seed(page, [on('c-h', { selector: 'h1', tag: 'h1', text: 'Overlays' })])
+      await page.goto(URL0); await ready(page)
+      await page.keyboard.press('c')
+      await expect(pinOf(page, 'c-h')).toBeVisible()
+      await page.evaluate(k => window.overlay.open(k), kind)
+      await expect(page.locator(`[data-ov="${kind}"]`)).toBeVisible()
+      await expect(pinOf(page, 'c-h')).toBeHidden()
+      await openRow(page, 'c-h')
+      await expect(page.locator(`[data-ov="${kind}"]`)).toBeHidden({ timeout: 5000 })
+      await expect(pinOf(page, 'c-h')).toBeVisible()
+      await expect(shadow(page).locator('.card.thread')).toBeVisible()
+    })
+  }
+
+  test('a menu, a popover or a cookie notice that leaves the page usable hides no pins', async ({ page }) => {
+    await go(page, doc('<main><h1>Home</h1><button>Buy</button></main><div role="dialog" aria-label="Cookies" style="position:fixed;bottom:0;left:0">We use cookies <button>OK</button></div><div aria-hidden="true" style="position:fixed;inset:0;pointer-events:none"><div>glow</div></div>'),
+      [on('c-h', { selector: 'h1', tag: 'h1', text: 'Home' })])
+    await page.keyboard.press('c')
+    await expect(pinOf(page, 'c-h')).toBeVisible()
+  })
+
+  test('a link opened on an app that moves to another address a moment after loading: the thread stays open', async ({ page }) => {
+    await site(page, doc('<h1>Home</h1><script>setTimeout(() => history.replaceState(null, "", "/en/dev/northstar.html"), 1500)</script>'))
+    await seed(page, [on('c-h', { selector: 'h1', tag: 'h1', text: 'Home' })])
+    await page.goto(`${URL0}?inspeck=c-h`); await ready(page)
+    await expect(shadow(page).locator('.card.thread')).toBeVisible()
+    await page.waitForTimeout(2600)
+    await expect(shadow(page).locator('.card.thread')).toBeVisible()
+    await expect(pinOf(page, 'c-h')).toBeVisible()
+  })
+
+  test('words being written stay when the app changes its address by itself', async ({ page }) => {
+    await me(page)
+    await go(page, doc('<h1>Home</h1>'))
+    await page.keyboard.press('c')
+    await choose(page, 'h1')
+    await page.keyboard.type('Half a thought')
+    await page.evaluate(() => history.pushState(null, '', '/dev/other.html'))
+    await page.waitForTimeout(900)
+    await expect(shadow(page).locator('.card textarea')).toHaveValue('Half a thought')
+    /* Posted, it belongs to where it was started. */
+    await page.keyboard.press('Enter')
+    await expect.poll(async () => (await comments(page)).map(c => c.page)).toEqual(['/dev/northstar.html'])
+  })
+
+  test('/, /index.html and a page with or without its last slash are one page', async ({ page }) => {
+    await page.route(`${SITE}/**`, r => r.request().url().endsWith('live.js') ? r.fulfill({ body: live(), contentType: 'text/javascript' }) : r.fulfill({ contentType: 'text/html', body: doc('<h1>Home</h1>') }))
+    await seed(page, [on('c-i', { selector: 'h1', tag: 'h1', text: 'Home' }, { page: '/index.html', url: `${SITE}/index.html` })])
+    await page.goto(`${SITE}/`); await ready(page)
+    await page.keyboard.press('c')
+    await expect(pinOf(page, 'c-i')).toBeVisible()
   })
 })

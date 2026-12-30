@@ -37,6 +37,12 @@ export interface PlaceOnPage {
   rect: { x: number; y: number; w: number; h: number }
 }
 
+/** What has to be open for an element to show: the buttons that open it, and the step showing in it. */
+export function openedBy(el: Element): Pick<ElementAddress, 'within' | 'anchor' | 'step'> {
+  const step = stepOf(el)
+  return { ...(openPathOf(el) ?? {}), ...(step ? { step } : {}) }
+}
+
 /** An element (or the words in it, when they're the pick): its address and where it is on the page. */
 export function addressOf(el: Element, words: Text | null = null): { element: ElementAddress } & PlaceOnPage {
   const r = words ? textRect(words) : el.getBoundingClientRect()
@@ -47,8 +53,7 @@ export function addressOf(el: Element, words: Text | null = null): { element: El
       tag: el.tagName.toLowerCase(),
       ...(visible ? { text: visible.slice(0, 120) } : {}),
       ...(words ? { part: 'words' as const } : visible ? {} : (c => (c ? { cue: c } : {}))(cueOf(el))),
-      ...(openPathOf(el) ?? {}),
-      ...(s => (s ? { step: s } : {}))(stepOf(el)),
+      ...openedBy(el),
       ...(r => (r ? { row: r } : {}))(rowOf(el)),
     },
     /* Where the marker sits: the top-right corner, or the end of a line of text. */

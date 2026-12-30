@@ -90,6 +90,22 @@ export function same(fp: Fingerprint, el: Element): boolean {
   return !next || /[\s\p{P}]/u.test(next)
 }
 
+/** The words with every number set aside. */
+const wordsOnly = (s: string) => s.toLowerCase().replace(/[^\p{L}\s]+/gu, ' ').replace(/\s+/g, ' ').trim()
+/** The same label with another count in it: "All (12)" is now "All (13)", "3 new" is "5 new", a tab's "Inbox 4" is
+    "Inbox 5". Only numbers that read as counts, never ones that name a thing ("Order #3", "Invoice 1042"). */
+export function recounted(fp: Fingerprint, el: Element): boolean {
+  const was = fp.text
+  if (!was || was.length > 60 || fp.part || fp.tag !== el.tagName.toLowerCase() || !(/^\W*\d|[([]\d/.test(was) || el.matches('button, [role=tab]')) || /#\s?\d/.test(was)) return false
+  const now = visibleText(el)
+  return /\d/.test(was) && /\d/.test(now) && wordsOnly(was) !== '' && wordsOnly(was) === wordsOnly(now) && same({ ...fp, text: now }, el)
+}
+/** Where the selector still leads, when its label only has another count and it's the only one with that label. */
+export function byCount(fp: Fingerprint, at: Element | null): Element | null {
+  if (!at || !recounted(fp, at)) return null
+  return Array.from(document.getElementsByTagName(at.tagName)).some(e => e !== at && !e.contains(at) && !at.contains(e) && recounted(fp, e)) ? null : at
+}
+
 /** The one element with the same tag and words (or, with no words, the same cue), if there's exactly one. A row starting with a cell's words holds
     that cell: the innermost is the one the words are. A container around half the page isn't a thing someone
     noted by its words. */

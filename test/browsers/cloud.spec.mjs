@@ -155,3 +155,16 @@ test('a reply the service refuses: its own words after “Not sent”, and a del
   await expect(card.locator('.line')).toHaveCount(1)
   await expect(card.locator('[data-field="reply"]')).toHaveValue('Agreed')
 })
+
+test('the first load of the comments fails: they arrive on the next try, without a reload', async ({ page }) => {
+  const p = await newProject()
+  expect((await switchOn(p)).ok).toBe(true)
+  await site(page, p, 'Priya'); await ready(page)
+  await page.keyboard.press('c'); await choose(page, 'h1'); await page.keyboard.type('Too long'); await page.keyboard.press(POST)
+  await expect(widget(page).locator('.card.thread')).toBeVisible()
+  let failed = 0
+  await page.route(`${API}/v1/p/${p.project}/comments?*`, r => (failed++ ? r.continue() : r.abort()))
+  await page.reload(); await ready(page)
+  await expect(widget(page).locator('.count')).toHaveText('1', { timeout: 8000 })
+  expect(failed).toBeGreaterThan(1)
+})

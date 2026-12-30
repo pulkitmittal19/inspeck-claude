@@ -109,7 +109,7 @@ test('every chat closes while a note is being written: it says so and keeps the 
   await p.keyboard.type('written while Inspeck went away', { delay: 5 })
   await p.keyboard.press('Enter')
   const card = () => p.evaluate(() => { const r = document.querySelector('inspeck-root').shadowRoot; return { status: r.querySelector('.card .status')?.textContent ?? '', text: r.querySelector('.card textarea')?.value ?? null } })
-  await expect.poll(card, { timeout: 8000 }).toEqual({ status: expect.stringContaining('Can’t reach Inspeck'), text: 'written while Inspeck went away' })
+  await expect.poll(card, { timeout: 8000 }).toEqual({ status: 'Not saved. Open a Claude chat, then retry.', text: 'written while Inspeck went away' })
   const two = await w.chat('two', A.dir)
   expect(await w.up()).toBe(true)
   await p.keyboard.press('Enter')

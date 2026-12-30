@@ -11,13 +11,13 @@
  * the app hands each event to `handle`. */
 import { append, clear, h, parentAcross, queryDeep, type IconSpec } from '../core/dom'
 import { actionOf, asPerson } from '../core/router'
-import { anchorOf, byWords, same } from '../core/refind'
+import { anchorOf, byCount, byWords, concealed, type Fingerprint, recounted, same } from '../core/refind'
 import { nameOf as buttonName, openPathOf, POPUP, sameName, stepOf } from '../core/transient'
 import { unionOf, type Box } from '../core/area'
 import { cancelFrame, nextFrame } from '../core/frame'
 import { cut, enter, leave, play } from '../core/anim'
 import type { Chosen } from './app'
-import { addressOf, linkTo, pageKey } from './env'
+import { addressOf, linkTo, pageKey, tidyPath } from './env'
 import { avatar, colorOf, letters, saveName } from './me'
 import type { CommentStore, LiveComment, Me, Message } from './store'
 import { ICONS, icon } from './icons'
@@ -33,8 +33,9 @@ export interface Comments {
   release(): boolean
   /** An event inside the widget's UI; true when it was ours. */
   handle(e: Event): boolean
-  /** Open a comment's thread (from a link, or the comments panel); waits for it if comments are still loading. */
-  show(id: string): void
+  /** Open a comment's thread (from a link, or the comments panel); waits for it if comments are still loading.
+      `linked`: this page was loaded for it. */
+  show(id: string, linked?: boolean): void
   /** Put away whatever is open, unsent words too. */
   close(): void
   /** Esc: the innermost thing open (a menu, then the card); false when nothing was. */
@@ -68,6 +69,7 @@ export interface CommentHooks {
   back(): void
 }
 
+const GONE = 'That comment was deleted.'
 export const replies = (n: number) => `${n} ${n === 1 ? 'reply' : 'replies'}`
 const AGO = (iso: string) => {
   const m = Math.round((Date.now() - Date.parse(iso)) / 60_000)
@@ -91,7 +93,8 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
   let page = pageKey()
   let visible = false
   /* `css`: the CSS on top of the box opened (it starts folded). */
-  let draft: { chosen: Chosen; text: string; step: 'text' | 'name'; name: string; css: boolean } | null = null
+  /* `page` and `url`: where it was started, whatever the app does to its address meanwhile. */
+  let draft: { chosen: Chosen; page: string; url: string; text: string; step: 'text' | 'name'; name: string; css: boolean } | null = null
   /** A reply written before you've given a name: it waits while the name is asked, in the reply's place. */
   let asking: { text: string; name: string } | null = null
   let thread: string | null = null
@@ -109,6 +112,10 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
   let raf = 0
   /** A thread asked for before the comments arrived (a link to one): opened once it's here. */
   let want: string | null = null
+  /** The comments have arrived, so one that isn't here was deleted. */
+  let loaded = false
+  /** The comment this page was loaded for (its link): its address isn't loaded a second time. */
+  let arrivedFor: string | null = null
 
   /* ---------- the comments themselves ---------- */
 
@@ -118,60 +125,99 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
   const find = (id: string) => all.find(c => c.id === id) ?? null
 
   function set(list: LiveComment[]): void {
-    all = list
+    all = list.map(c => ({ ...c, page: tidyPath(c.page) }))
     const open = here().filter(c => c.status === 'open')
     hooks.count(open.length)
     drawPins()
     if (thread) { if (find(thread)) drawMessages(); else closeCard() }
-    if (want && find(want)) { const id = want; want = null; showThread(id) }
+    if (want && (loaded || find(want))) { const id = want; want = null; if (find(id)) showThread(id); else say(GONE) }
     hooks.listed()
   }
-  void store.list().then(set)
+  /* Until they've arrived once: a blip on the first try must not leave the page without its comments. */
+  let loadTimer = 0
+  const load = (wait = 2000): void => void store.list().then(list => { loaded = true; set(list) },
+    () => { loadTimer = window.setTimeout(load, wait, Math.min(wait * 2, 30_000)) })
+  load()
   const unwatch = store.watch(set)
 
   /* The page changed without a reload (an app's own navigation): its own comments. */
-  const pageCheck = window.setInterval(() => { const now = pageKey(); if (now !== page) { page = now; closeCard(); set(all) } }, 500)
+  const pageCheck = window.setInterval(() => {
+    const now = pageKey()
+    if (now === page) return
+    page = now
+    /* Words being written stay, and so does a thread just opened (an app that moves its address as it loads). */
+    if (!unsent() && !(thread && performance.now() - openedAt < 5000)) closeCard()
+    set(all)
+  }, 500)
 
   /* ---------- finding each comment's element ---------- */
 
   const els = new Map<string, WeakRef<Element>>()
   const searched = new Map<string, number>()
-  function elementOf(c: LiveComment): Element | null {
-    const cached = els.get(c.id)?.deref()
-    if (cached?.isConnected && same(c.element, cached)) return cached
-    let el = queryDeep(c.element.selector)
-    if (el && !same(c.element, el)) el = null
+  const elementOf = (c: LiveComment) => findAgain(c.id, c.element)
+  /** One saved element (a comment's own, or one in its area) on the page now. */
+  function findAgain(key: string, fp: Fingerprint & { selector: string }): Element | null {
+    const cached = els.get(key)?.deref()
+    if (cached?.isConnected && (same(fp, cached) || recounted(fp, cached))) return cached
+    const at = queryDeep(fp.selector)
+    let el = at && same(fp, at) ? at : null
     if (!el) {
       const now = performance.now()
-      if (now - (searched.get(c.id) ?? 0) >= 300) { searched.set(c.id, now); el = byWords(c.element) }
+      if (now - (searched.get(key) ?? 0) >= 300) { searched.set(key, now); el = byWords(fp) ?? byCount(fp, at) }
     }
-    if (el) els.set(c.id, new WeakRef(el))
+    if (el) els.set(key, new WeakRef(el))
     return el
+  }
+
+  /** The same thing in another tab or popup (a Save on every tab): what it's in was opened by another button, and the
+      button it was left behind is here too. Worked out a few times a second. */
+  const elsewhere = new Map<string, { el: Element; at: number; yes: boolean }>()
+  function inAnother(c: LiveComment, el: Element): boolean {
+    const names = (c.element.within ?? '').split(' › ').filter(Boolean)
+    if (!names.length) return false
+    const now = performance.now(), kept = elsewhere.get(c.id)
+    if (kept?.el === el && now - kept.at < 300) return kept.yes
+    const i = (openPathOf(el)?.within ?? '').split(' › ').filter(Boolean).findIndex((n, i) => !sameName(n, names[i]))
+    const yes = i >= 0 && !!names[i] && !!buttonFor(names[i], i === 0 ? c.element.anchor : undefined)
+    elsewhere.set(c.id, { el, at: now, yes })
+    return yes
   }
 
   /** Where a comment's pin goes now (viewport), whether it's drawn here, and the element the pin is on: its own, or
       (`opener`) the button that opens what it's inside, while that's closed. */
   function placeOf(c: LiveComment): { x: number; y: number; found: boolean; el?: Element; opener?: true } {
-    if (c.group) {
-      const members = c.group.map(m => { const e = queryDeep(m.selector); return e && same(m, e) ? e : null }).filter((e): e is Element => !!e)
+    const showing = (el: Element) => !behindModal(el) && (!c.element.step || sameName(stepOf(el), c.element.step)) && !inAnother(c, el)
+    if (c.group?.length) {
+      const members = c.group.map((m, i) => findAgain(`${c.id} ${i}`, m)).filter((e): e is Element => !!e && !concealed(e))
       const box = unionOf(members)
-      if (box) return { x: box.right, y: box.top, found: true, el: members[0] }
+      if (box && showing(members[0])) return { x: box.right, y: box.top, found: true, el: members[0] }
     } else {
       const el = elementOf(c)
-      if (el && !behindModal(el) && (!c.element.step || sameName(stepOf(el), c.element.step))) {
+      if (el && showing(el)) {
         const a = anchorOf(el)
-        if (a.visible) return { x: a.x, y: a.y, found: true, el }
+        /* An area over nothing: where it was drawn, while what's under it shows. */
+        if (a.visible) return c.group ? { x: c.at.x - scrollX, y: c.at.y - scrollY, found: true, el } : { x: a.x, y: a.y, found: true, el }
       }
-      /* Inside something that's closed now (a menu, a modal, a tab not chosen): on the button that opens it, if
-         that's the same button (its name as recorded), drawn here and not behind a modal. */
-      const opener = c.element.anchor ? queryDeep(c.element.anchor) : null
-      const o = opener && !behindModal(opener) ? anchorOf(opener) : null
-      if (o?.visible && sameName(buttonName(opener!), c.element.within?.split(' › ')[0])) return { x: o.x, y: o.y, found: true, el: opener!, opener: true }
     }
+    /* Inside something that's closed now (a menu, a modal, a tab not chosen): on the button that opens it, if
+       that's the same button (its name as recorded), drawn here and not behind a modal. */
+    const opener = c.element.anchor ? queryDeep(c.element.anchor) : null
+    const o = opener && !behindModal(opener) ? anchorOf(opener) : null
+    if (o?.visible && sameName(buttonName(opener!), c.element.within?.split(' › ')[0])) return { x: o.x, y: o.y, found: true, el: opener!, opener: true }
     return { x: c.at.x - scrollX, y: c.at.y - scrollY, found: false }
   }
 
-  /** The open modal, if any (a native one, or one marked aria-modal), looked up at most once a frame. */
+  /** A dialog that hides the page behind it without saying aria-modal (Radix and shadcn, older MUI): the page, with
+      things to press in it, is marked hidden and the dialog is outside it. A cookie notice hides nothing. */
+  function pageHidden(): Element | null {
+    const dialogs = Array.from(document.querySelectorAll('[role=dialog], [role=alertdialog]')).filter(d => d.getClientRects().length)
+    if (!dialogs.length) return null
+    const hidden = Array.from(document.querySelectorAll('[data-aria-hidden="true"], body > [aria-hidden="true"], body > [inert]'))
+      .filter(n => n.getClientRects().length && n.querySelector('a, button, input'))
+    return dialogs.reverse().find(d => hidden.some(n => !n.contains(d) && !d.contains(n))) ?? null
+  }
+
+  /** The open modal, if any (a native one, one marked aria-modal, or one that hides the page), looked up at most once a frame. */
   const modalNow = (() => {
     let at = -1, kept: Element | null = null
     return (): Element | null => {
@@ -179,7 +225,7 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
       if (now - at > 12) {
         at = now
         kept = document.querySelector('dialog:modal') ??
-          Array.from(document.querySelectorAll('[aria-modal="true"]')).reverse().find(m => m.getClientRects().length) ?? null
+          Array.from(document.querySelectorAll('[aria-modal="true"]')).reverse().find(m => m.getClientRects().length) ?? pageHidden()
       }
       return kept
     }
@@ -305,6 +351,8 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
     if (draft) {
       const c = draft.chosen
       on = c.kind === 'element' ? c.el.getBoundingClientRect() : (unionOf(c.members) ?? c.box)
+      /* The page took it away while you write: the box stays where it is. */
+      if (c.kind === 'element' && !c.el.isConnected) return
       x = on.right; y = on.top
     } else {
       const c = thread ? find(thread) : null
@@ -336,7 +384,7 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
 
   function compose(c: Chosen): void {
     closeCard()
-    draft = { chosen: c, text: '', step: 'text', name: '', css: false }
+    draft = { chosen: c, page, url: addressOf(location.href).href, text: '', step: 'text', name: '', css: false }
     card.hidden = false
     drawDraft()
     open()
@@ -445,10 +493,9 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
     const text = draft.text.trim()
     const mentions = mentionedIn(text)
     /* Inside something with steps: the presses that got to this one, so opening the comment gets there too. */
-    const presses = c.kind === 'element' ? pressedIn.get(c.el.closest(POPUP) as Element)?.presses : undefined
-    const where = c.kind === 'element'
-      ? { element: { ...c.address.element, ...(presses?.length ? { presses } : {}) }, at: c.address.at, rect: c.address.rect }
-      : { element: c.address.element, group: c.address.group, at: c.address.at, rect: c.address.rect }
+    const presses = pressedIn.get((c.kind === 'element' ? c.el : c.holder).closest(POPUP) as Element)?.presses
+    const { page: on, url } = draft
+    const where = { ...c.address, element: { ...c.address.element, ...(presses?.length ? { presses } : {}) } }
     /* From the name step, the words come back into the box while they post. */
     if (draft.step === 'name') { draft.step = 'text'; drawDraft() }
     const field = card.querySelector<HTMLTextAreaElement>('[data-field="text"]')
@@ -456,7 +503,7 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
     field?.blur()
     busy(card, field, true, send)
     try {
-      const made = await store.add({ page, url: addressOf(location.href).href, ...where, text, mentions }, me)
+      const made = await store.add({ page: on, url, ...where, text, mentions }, me)
       busy(card, field, false, send)
       draft = null
       tagged = new Map()
@@ -624,8 +671,9 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
       location.hash = to.hash
       if (!(await until(ready, id))) {
         /* The app didn't redraw for its address: load it (its link opens the thread there), unless words are being
-           written, or this thread was left. */
-        if (restoring === id && !unsent()) location.href = linkTo(c.url, c.id)
+           written, this thread was left, or this page was loaded for it already (an app that drops its #view as it
+           loads would load again and again). */
+        if (restoring === id && !unsent() && arrivedFor !== id) location.href = linkTo(c.url, c.id)
         return
       }
     }
@@ -673,7 +721,7 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
       const open = names.map(words).join(', then ')
       return [ICONS.popup, 'This comment is inside a popup', step ? `Open ${open}, then go to ${step}.` : `Open ${open} and you’ll see it there.`]
     }
-    const what = c.group ? (c.group.length === 1 ? 'The element it was on' : `The ${c.group.length} elements it was on`) : e.text ? words(e.text) : e.cue ? words(e.cue) : 'It'
+    const what = c.group ? (!c.group.length ? 'The spot it was on' : c.group.length === 1 ? 'The element it was on' : `The ${c.group.length} elements it was on`) : e.text ? words(e.text) : e.cue ? words(e.cue) : 'It'
     return [ICONS.notFound, 'Can’t find what this comment is on', `${what} may have changed or been removed. Reply, or resolve it if it’s fixed.`]
   }
 
@@ -1052,7 +1100,11 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
     compose,
     release,
     handle,
-    show(id) { if (!find(id)) { want = id; return } if (release()) showThread(id) },
+    show(id, linked) {
+      if (linked) arrivedFor = id
+      if (!find(id)) { if (loaded) say(GONE); else want = id; return }
+      if (release()) showThread(id)
+    },
     close: closeCard,
     escape() {
       if (menu) { closeMention(); return true }
@@ -1073,6 +1125,6 @@ export function createComments(ui: HTMLElement, store: CommentStore, me: Me, hoo
         ? say('Resolved', async () => { await change(store.setStatus(id, 'open', me)) })
         : say('Reopened'))
     },
-    destroy() { stop(); unwatch(); clearInterval(pageCheck); clearTimeout(toastTimer); document.removeEventListener('click', onPagePress, true) },
+    destroy() { stop(); unwatch(); clearInterval(pageCheck); clearTimeout(loadTimer); clearTimeout(toastTimer); document.removeEventListener('click', onPagePress, true) },
   }
 }

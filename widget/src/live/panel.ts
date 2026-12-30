@@ -1,13 +1,13 @@
 /* The comments panel, Figma-style: one list for this page (or every page), filtered from one menu, each row with
  * who and when (and, across pages, where), the comment, and how many replies. A row opens its thread inside the panel, with
- * ↑ ↓ to the next one. Your name lives behind your avatar in the header. The panel moves by its header and
- * stays where you leave it. Like the rest of the widget, it never listens on its own elements: the app hands it
+ * ↑ ↓ to the next one. Your name lives behind your avatar in the header. It always opens at the top right, so it's
+ * never taken for one comment's thread (those open beside their pin); its header moves it while it's open. Like the rest of the widget, it never listens on its own elements: the app hands it
  * each event (`handle`). */
 import { clear, h } from '../core/dom'
 import { actionOf } from '../core/router'
 import { enter, leave } from '../core/anim'
 import { replies, type Comments } from './comments'
-import { addressOf, linkTo, local } from './env'
+import { addressOf, linkTo, tidyPath } from './env'
 import { avatar, saveName } from './me'
 import type { LiveComment, Me } from './store'
 import { ICONS, icon } from './icons'
@@ -56,7 +56,8 @@ export function createPanel(ui: HTMLElement, comments: Comments, me: Me, onToggl
   /* Every page by default: one list of the site's comments, this page's first. */
   let scope: 'page' | 'all' = 'all'
   let showResolved = false
-  let pos: { r: number; t: number } | null = (() => { try { return JSON.parse(local.get('panel') ?? 'null') } catch { return null } })()
+  /* Where it was dragged to, while it's open. */
+  let pos: { r: number; t: number } | null = null
   let drag: { x: number; y: number; r: number; t: number } | null = null
 
   /** The comments the filters let through: open first, newest first; with every page, this page's first. */
@@ -132,8 +133,7 @@ export function createPanel(ui: HTMLElement, comments: Comments, me: Me, onToggl
    */
   function goTo(c: LiveComment): boolean {
     const to = addressOf(c.url), now = addressOf(location.href)
-    const path = (p: string) => p.replace(/\/+$/, '') || '/'
-    if (path(to.pathname) !== path(now.pathname) || to.search !== now.search || c.page !== comments.page) {
+    if (tidyPath(to.pathname) !== tidyPath(now.pathname) || to.search !== now.search || c.page !== comments.page) {
       /* The panel opens again on the page it's going to, with this comment selected. */
       try { sessionStorage.setItem(PANEL_AFTER_LOAD, '1') } catch { /* not kept */ }
       location.href = linkTo(c.url, c.id)
@@ -209,7 +209,13 @@ export function createPanel(ui: HTMLElement, comments: Comments, me: Me, onToggl
   /* ---------- placing and moving the panel ---------- */
 
   function place(): void {
-    if (!pos) return
+    if (!pos) {
+      /* The top right corner; under the Inspeck button when that was dragged up there. */
+      panel.style.right = panel.style.top = ''
+      const tb = ui.querySelector('.tb')!.getBoundingClientRect()
+      if (tb.top < 60 && tb.right > innerWidth - panel.offsetWidth - 20) panel.style.top = `${Math.round(tb.bottom + 8)}px`
+      return
+    }
     panel.style.right = `${Math.min(Math.max(8, pos.r), innerWidth - panel.offsetWidth - 8)}px`
     panel.style.top = `${Math.min(Math.max(8, pos.t), innerHeight - panel.offsetHeight - 8)}px`
   }
@@ -223,7 +229,7 @@ export function createPanel(ui: HTMLElement, comments: Comments, me: Me, onToggl
     if (e.type === 'pointerdown' && !inMenu && !(actionOf(e)?.action ?? '').match(/^p-(filter|me)$/)) menu.hidden = true
     if (drag) {
       if (e.type === 'pointermove') { const p = e as PointerEvent; pos = { r: drag.r - (p.clientX - drag.x), t: drag.t + (p.clientY - drag.y) }; place(); return true }
-      if (e.type === 'pointerup') { drag = null; panel.classList.remove('dragging'); local.set('panel', JSON.stringify(pos)); return true }
+      if (e.type === 'pointerup') { drag = null; panel.classList.remove('dragging'); return true }
     }
     if (!inPanel && !inMenu) return false
     /* Moved by its header. */
@@ -261,7 +267,7 @@ export function createPanel(ui: HTMLElement, comments: Comments, me: Me, onToggl
     if (on === isOpen) return
     isOpen = on
     menu.hidden = true
-    if (on) { panel.hidden = false; enter(panel); draw(); place() } else leave(panel, 140)
+    if (on) { pos = null; panel.hidden = false; enter(panel); draw(); place() } else leave(panel, 140)
     onToggle(on)
   }
 

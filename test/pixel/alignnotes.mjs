@@ -38,17 +38,19 @@ await step('hover', async () => {
   await p.mouse.click(btn.x, btn.y); await p.mouse.move(5, 5)
   await audit('note open', [...HEAD,
     ['note: box as wide as the card content', '.card-head', 'left', '.note', 'left'],
-    ['note: arrow right = box right', '.note', 'right', '.note-foot .send', 'right'],
-    ['note: mic and arrow on one line', '.note-foot .mic', 'cy', '.note-foot .send', 'cy'],
+    ['note: arrow 6 in from the field right', '.note', 'right', '.note .send', 'right', -6],
+    ['note: arrow 6 up from the field bottom', '.note', 'bottom', '.note .send', 'bottom', -6],
+    ['note: mic and arrow on one line', '.note .mic', 'cy', '.note .send', 'cy'],
+    ['note: one line is 36 high', '.note', 'top', '.note', 'bottom', 36],
   ], 700)
   await p.keyboard.type('Make this primary'); await p.keyboard.press('Enter'); await p.waitForTimeout(1500)
   const m = await rect('.marker'); await p.mouse.click(m.x, m.y); await p.mouse.move(5, 5)
   await audit('note pinned', [...HEAD,
     ['pinned: number on the name line', '.card-head .label', 'cy', '.card-head .pin-n', 'cy'],
     ['pinned: copy on the name line', '.card-head .label', 'cy', '.card-head .tool', 'cy'],
-    ['pinned: Delete on the arrow line', '.note-foot .link', 'cy', '.note-foot .send', 'cy'],
-    ['pinned: Delete icon ink (3px in) starts at the note text', '.note-input', 'left', '.note-foot .link svg', 'left', -4],
-    ['pinned: copy right = arrow right', '.card-head .tool', 'right', '.note-foot .send', 'right'],
+    ['pinned: field 4 under the top line (the CSS folded)', '.card-head', 'bottom', '.note', 'top', 4],
+    ['pinned: Delete on the name line', '.card-head .label', 'cy', '.card-head .tool.del', 'cy'],
+    ['pinned: Delete right = field right', '.note', 'right', '.card-head .tool.del', 'right'],
   ], 800)
   await p.keyboard.press('Escape'); await p.keyboard.press('Escape')
 })

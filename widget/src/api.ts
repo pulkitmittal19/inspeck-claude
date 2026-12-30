@@ -55,7 +55,7 @@ const checkVersion = (res: Response) => {
 }
 
 /* What the person sees whenever Inspeck doesn't answer. */
-const CANT_REACH = 'Can’t reach Inspeck. Open a Claude chat, then try again: your note stays here.'
+export const CANT_REACH = 'Can’t reach Inspeck. Open a Claude chat, then try again: your note stays here.'
 /* Past the slowest real answer (a stylesheet fetched for the page, 8 s at most). An Inspeck that's frozen, rather
    than gone, accepts a call and never answers: without a limit a note would say nothing and stay "sending" for good. */
 const CALL_LIMIT_MS = 15_000

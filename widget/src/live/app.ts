@@ -16,7 +16,7 @@ import { h, isEditable, typingOnPage } from '../core/dom'
 import { createSpacing, type Spacing } from '../spacing'
 import { enter, leave } from '../core/anim'
 import { nextFrame } from '../core/frame'
-import { addressOf, areaAddressOf } from '../core/address'
+import { addressOf, areaAddressOf, openedBy } from '../core/address'
 import { commonAncestor } from '../core/area'
 import { CSS } from './styles'
 import { ICONS, icon } from './icons'
@@ -418,9 +418,13 @@ export class LiveApp {
         this.setTarget(members[0])
         this.chosen = { kind: 'element', el: members[0], words: null, address: addressOf(members[0]) }
       } else {
-        const holder = commonAncestor(members) ?? document.body
+        /* Drawn over nothing: what's under its middle holds it, so its pin goes and comes back with that view. */
+        const holder = commonAncestor(members) ?? (members.length ? null : elementAt((box.left + box.right) / 2, (box.top + box.bottom) / 2, this.host.el, noFrames)) ?? document.body
+        const address = areaAddressOf(holder, members, box)
+        /* Inside a modal or a tab: what opens it, as for a single element. */
+        Object.assign(address.element, openedBy(holder))
         this.marquee.hold(members, members.length ? null : { left: box.left + scrollX, top: box.top + scrollY, right: box.right + scrollX, bottom: box.bottom + scrollY })
-        this.chosen = { kind: 'area', holder, members, box, address: areaAddressOf(holder, members, box) }
+        this.chosen = { kind: 'area', holder, members, box, address }
       }
       this.showHint()
       this.comments.compose(this.chosen)

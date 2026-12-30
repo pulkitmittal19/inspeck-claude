@@ -26,12 +26,15 @@ export function isLocal(host: string): boolean {
 }
 export const allowedHere = () => !!script?.hasAttribute('data-dev') || !isLocal(location.hostname)
 
+/** One page however it's written: `/app`, `/app/` and `/app/index.html`. */
+export const tidyPath = (path: string): string => path.replace(/\/index\.html?(?=$|#)/, '').replace(/\/+$/, '') || '/'
+
 /**
  * The page a comment belongs to: the path, with no query, no #anchor and no trailing slash. A hash route
  * (`#/settings`) is a page of its own. So /pricing and /pricing?utm=x are one page; /pricing and /changelog never mix.
  */
 export function pageKey(loc: Location = location): string {
-  const path = loc.pathname.replace(/\/+$/, '') || '/'
+  const path = tidyPath(loc.pathname)
   return /^#!?\//.test(loc.hash) ? path + loc.hash.replace(/[?].*$/, '') : path
 }
 
@@ -59,7 +62,10 @@ export function linkTo(url: string, id: string): string {
 export function linkedComment(): string | null {
   const q = new URLSearchParams(location.search).get('inspeck')
   if (q) { history.replaceState(history.state, '', addressOf(location.href).href) ; return q }
-  return /[#&]inspeck=([\w-]+)/.exec(location.hash)?.[1] ?? null
+  const hash = /[#&]inspeck=([\w-]+)/.exec(location.hash)?.[1]
+  if (hash) return hash
+  /* An app that tidied its address before this ran: the one the page was loaded with still has it. */
+  try { return new URL(performance.getEntriesByType('navigation')[0].name).searchParams.get('inspeck') } catch { return null }
 }
 
 /** This browser's own memory for the widget: its name, the button's place. Never throws (private windows). */

@@ -40,7 +40,8 @@ async function write(page, sel, text) {
   await page.waitForTimeout(400)
   await page.keyboard.type(text, { delay: 3 })
 }
-const CANT_REACH = 'Can’t reach Inspeck. Open a Claude chat, then try again: your note stays here.'
+/* The card says it in one line: what didn't happen, then what to do. */
+const CANT_REACH = 'Not saved. Open a Claude chat, then retry.'
 const posting = route => route.request().method() === 'POST'
 const app = async ({ context, version } = {}) => {
   const A = w.app('alpha', 5301)

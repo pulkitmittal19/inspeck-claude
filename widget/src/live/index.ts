@@ -36,7 +36,7 @@ async function boot(): Promise<void> {
     let fromPanel = false
     try { fromPanel = sessionStorage.getItem(PANEL_AFTER_LOAD) === '1'; sessionStorage.removeItem(PANEL_AFTER_LOAD) } catch { /* not kept */ }
     if (fromPanel) app.panel.toggle(true)
-    app.comments.show(linked)
+    app.comments.show(linked, true)
   }
 }
 

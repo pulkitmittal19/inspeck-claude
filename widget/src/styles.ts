@@ -337,8 +337,6 @@ button { appearance: none; background: none; border: 0; padding: 0; cursor: poin
 .status svg { animation: ix-check 360ms var(--ix-spring) both; }
 @keyframes ix-check { from { transform: scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
 .status-wrap .status { margin-top: 8px; }
-.link { display: flex; align-items: center; gap: 5px; padding: 4px 6px; border-radius: 6px; font: 500 11px/1 var(--ix-sans); color: var(--ix-dim); }
-.link:hover { color: var(--ix-text); background: var(--ix-bg-2); }
 @keyframes ix-pulse { 0%, 100% { transform: none } 30% { transform: translateX(-4px) } 60% { transform: translateX(3px) } }
 .card[data-pulse] { animation: ix-pulse 260ms ease; }
 
@@ -555,19 +553,20 @@ ${SPACING_CSS}
    Pink only for what is on or needs you. These rules come after the older ones on purpose and win over them. */
 :host {
   --ix-bg: #1A1A1A;
-  --ix-text: rgba(255, 255, 255, 0.92);
+  --ix-text: rgba(255, 255, 255, 0.86);
   --ix-dim: rgba(255, 255, 255, 0.62);
   --ix-faint: rgba(255, 255, 255, 0.42);
   --ix-line: rgba(255, 255, 255, 0.08);
   --ix-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 4px 24px rgba(0, 0, 0, 0.3);
   --ix-c-prop: rgba(255, 255, 255, 0.42);
-  --ix-c-kw: #F5C77E;
-  --ix-c-hex: #F5C77E;
+  --ix-c-num: var(--ix-text);
+  --ix-c-kw: var(--ix-text);
+  --ix-c-hex: var(--ix-text);
   --ix-c-punct: rgba(255, 255, 255, 0.42);
   --ix-ok: #8FD9A8;
   --ix-bad: #F87171;
 }
-.ix { font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.ix { font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
 
 /* toolbar */
 .bar { background: var(--ix-bg); box-shadow: var(--ix-shadow); }
@@ -581,9 +580,9 @@ ${SPACING_CSS}
 .bar .btn[data-action="close"]::before { content: ''; position: absolute; left: -5px; top: 8px; width: 1px; height: 16px; background: rgba(255, 255, 255, 0.12); }
 .tip { padding: 0 8px; height: 24px; border-radius: 8px; font: 400 12px/16px var(--ix-sans); gap: 8px; }
 .tip:has(.kbd) { padding-right: 4px; }
-.kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; border: 0; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); font: 400 11px/16px var(--ix-sans); color: var(--ix-dim); }
+.kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; border: 0; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); font: 400 10px/16px var(--ix-sans); color: var(--ix-dim); }
 .bar-status { padding: 0 8px; height: 24px; display: flex; align-items: center; border-radius: 999px; font: 400 12px/16px var(--ix-sans); box-shadow: var(--ix-shadow); }
-.bar-status .cap { min-width: 16px; height: 16px; font-size: 11px; border-radius: 4px; background: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); color: var(--ix-dim); }
+.bar-status .cap { min-width: 16px; height: 16px; font-size: 10px; border-radius: 4px; background: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); color: var(--ix-dim); }
 
 /* the CSS card */
 /* Above the element's outline, so a tip on the card's top line never has the outline drawn through it. */
@@ -592,9 +591,9 @@ ${SPACING_CSS}
 .card-head { gap: 8px; height: 28px; padding: 0; margin: 0; border: 0; }
 .card-head .label { font: 400 12px/16px var(--ix-sans); color: var(--ix-dim); }
 .card-head .label[data-dim] { color: var(--ix-faint); }
-.card-head .size { display: inline-flex; align-items: center; gap: 6px; padding-left: 8px; font: 400 11px/16px var(--ix-sans); color: var(--ix-dim); }
+.card-head .size { display: inline-flex; align-items: center; gap: 6px; padding-left: 8px; font: 400 12px/16px var(--ix-sans); color: var(--ix-dim); }
 .card-head .size svg { color: var(--ix-faint); }
-.card-head .pin-n { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; border-radius: 999px; background: var(--ix-accent); color: #fff; font: 600 11px/1 var(--ix-sans); }
+.card-head .pin-n { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; border-radius: 999px; background: var(--ix-accent); color: #fff; font: 600 10px/1 var(--ix-sans); }
 /* The number trimmed to its capital height, so it sits in the exact centre (a line box leaves it a pixel low). */
 .ini { display: block; text-box: trim-both cap alphabetic; }
 @supports not (text-box: trim-both cap alphabetic) { .ini { translate: 0 -1px; } }
@@ -605,13 +604,13 @@ ${SPACING_CSS}
    click turned the hover card into a note. Only its turn (folding the CSS) moves. */
 .chev { margin-right: 0; color: var(--ix-faint); animation: none; }
 .card[data-pinned] .card-head:hover .chev, .card[data-pinned] .card-head:hover .label { color: var(--ix-text); }
-.css { margin-top: 4px; font: 400 13px/20px var(--ix-sans); color: #F5C77E; }
+.css { margin-top: 4px; font: 400 12px/16px var(--ix-sans); color: var(--ix-text); }
 .decl { align-items: center; min-height: 28px; }
 .decl > .c-prop { width: 96px; font: 400 12px/16px var(--ix-sans); color: var(--ix-c-prop); }
 .decl > .c-punct { display: none; }
 /* Plain inline text (a flex box would drop the spaces between its parts: 1px solid, flex · column).
    When a row is too long, what it comes to gives way first; the value as written keeps its room. */
-.decl > .val { color: #F5C77E; flex: 0 0 auto; max-width: calc(100% - 96px); }
+.decl > .val { color: var(--ix-text); flex: 0 0 auto; max-width: calc(100% - 96px); }
 .decl > .res { flex: 0 1 auto; min-width: 0; max-width: none; }
 .val .tok, .val .pv { vertical-align: middle; }
 .val .sw { vertical-align: -1px; }
@@ -626,31 +625,34 @@ ${SPACING_CSS}
 .pv { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .pv svg { color: var(--ix-faint); flex: none; }
 .pv + .pv { margin-left: 12px; }
+.c-unit { margin-left: 1px; color: var(--ix-faint); }
 
-/* the note box and its footer */
-.note-wrap .note { margin-top: 12px; }
-.note { display: block; padding: 8px 12px; border-radius: 8px; background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); }
-.note:focus-within { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.32); }
-.note-field { min-width: 0; }
-.note-input { margin-top: 0; min-width: 0; font: 400 13px/20px var(--ix-sans); caret-color: var(--ix-accent); }
+/* the note field: one filled field, no line, the mic and send inside it, like the comment reply field.
+   One line: the buttons sit beside the words (6 + 24 + 6 = 36). Once the words wrap they run the full width
+   and the buttons take a row of their own under them. */
+.note-wrap .note { margin-top: 4px; }
+.note { display: flex; align-items: flex-end; gap: 8px; padding: 6px 6px 6px 12px; border-radius: 8px; background: rgba(255, 255, 255, 0.06); box-shadow: none; }
+.note:focus-within { background: rgba(255, 255, 255, 0.08); box-shadow: none; }
+.note[data-multi] { flex-direction: column; align-items: stretch; gap: 0; }
+.note-field { flex: 1; min-width: 0; padding: 2px 0; }
+.note[data-multi] .note-field { padding-right: 6px; }
+.note-input { margin-top: 0; min-width: 0; font: 400 14px/20px var(--ix-sans); color: var(--ix-text); caret-color: var(--ix-accent); }
 .note-input::placeholder { color: var(--ix-faint); }
-.voice-text { inset: 0; font: 400 13px/20px var(--ix-sans); }
+.voice-text { inset: 2px 0; font: 400 14px/20px var(--ix-sans); }
+.note[data-multi] .voice-text { right: 6px; }
 .voice-text .caret { width: 1px; height: 16px; background: var(--ix-accent); }
-.note-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 28px; margin-top: 8px; }
-.note-foot .end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-.listening { display: none; align-items: center; gap: 8px; padding-left: 4px; font: 400 12px/16px var(--ix-sans); color: var(--ix-dim); }
-.listening i { width: 6px; height: 6px; border-radius: 999px; background: var(--ix-accent); box-shadow: 0 0 0 4px rgba(255, 61, 138, 0.2); }
-.card[data-listening] .listening { display: inline-flex; }
-.card[data-listening] .note-foot .link { display: none; }
-.send { align-self: center; width: 28px; height: 28px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.3); }
-.send[data-ready] { background: var(--ix-accent); color: #fff; }
-.card[data-voice] .send[data-ready] { background: var(--ix-accent); color: #fff; }
-.mic { align-self: center; width: 28px; height: 28px; border-radius: 999px; background: transparent; color: var(--ix-faint); }
+.note-acts { display: flex; align-items: center; gap: 4px; flex: none; align-self: flex-end; }
+.send { align-self: center; width: 24px; height: 24px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); color: rgba(255, 255, 255, 0.28); }
+.send[data-ready], .card[data-voice] .send[data-ready] { background: rgba(255, 61, 138, 0.16); color: #FF7AB0; }
+.mic { align-self: center; width: 24px; height: 24px; border-radius: 999px; background: transparent; color: var(--ix-faint); }
 .mic:hover { background: rgba(255, 255, 255, 0.08); color: var(--ix-text); }
-.mic[data-state="on"] { background: rgba(255, 255, 255, 0.12); color: var(--ix-text); }
+.mic[data-state="on"] { background: rgba(255, 61, 138, 0.2); color: #FF7AB0; }
 .mic::after { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4); }
 .card[data-voice] .voice-text { display: block; }
 .card[data-voice] .note-input { color: transparent; caret-color: transparent; }
+/* Delete, on a note opened again from its pin: red beside Copy, so the two never look alike. One click deletes. */
+.tool.del { color: #F87171; }
+.tool.del:hover { background: rgba(248, 113, 113, 0.14); color: #F87171; }
 .card-tip { display: flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 8px; background: var(--ix-bg); font: 400 12px/16px var(--ix-sans); box-shadow: var(--ix-shadow); }
 .card-tip[data-code] { display: block; height: auto; }
 .card-tip[data-code] { font: 400 12px/16px var(--ix-mono); padding: 8px 12px; }
@@ -658,16 +660,18 @@ ${SPACING_CSS}
 .status[data-kind="error"] { color: var(--ix-dim); }
 .status[data-kind="error"]::before { content: ''; flex: none; width: 6px; height: 6px; margin-top: 5px; border-radius: 999px; background: var(--ix-accent); }
 .status[data-kind="ok"] { align-items: center; gap: 6px; color: var(--ix-ok); }
-.status-wrap .status { margin-top: 8px; }
-.link { height: 28px; gap: 6px; padding: 0 10px 0 8px; margin-left: 0; border-radius: 999px; font: 400 12px/16px var(--ix-sans); color: var(--ix-dim); }
-.link svg { color: var(--ix-faint); }
-.link:hover { background: rgba(255, 255, 255, 0.08); color: var(--ix-text); }
+.status-wrap .status { margin-top: 8px; white-space: nowrap; }
+.tour-title { font: 600 14px/20px var(--ix-sans); }
+.tour-next { font: 600 12px/16px var(--ix-sans); }
+.tour-line { font: 400 12px/16px var(--ix-sans); }
+.tour-link { font: 500 12px/16px var(--ix-sans); }
+.card-tip .tip-note { font: 400 12px/16px var(--ix-sans); }
 
 /* pins and their preview */
-.marker { width: 20px; height: 20px; border-radius: 999px; background: var(--ix-accent); color: #fff; font: 600 11px/1 var(--ix-sans); box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(0, 0, 0, 0.22); transform-origin: center; }
+.marker { width: 20px; height: 20px; border-radius: 999px; background: var(--ix-accent); color: #fff; font: 600 10px/1 var(--ix-sans); box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(0, 0, 0, 0.22); transform-origin: center; }
 .marker:hover { box-shadow: 0 0 0 2px #fff, 0 0 0 6px rgba(255, 61, 138, 0.25); }
 .preview { padding: 8px 12px; border-radius: 8px; max-width: 240px; background: var(--ix-bg); box-shadow: var(--ix-shadow); }
-.preview-head { font: 400 11px/16px var(--ix-sans); color: var(--ix-faint); }
+.preview-head { font: 400 12px/16px var(--ix-sans); color: var(--ix-faint); }
 .preview-text { font: 400 12px/16px var(--ix-sans); color: var(--ix-text); }
 .preview-lost { font: 400 12px/16px var(--ix-sans); color: var(--ix-dim); }
 
@@ -675,9 +679,9 @@ ${SPACING_CSS}
 .settings { width: 264px; padding: 10px 8px; border-radius: 16px; background: var(--ix-bg); box-shadow: var(--ix-shadow); }
 .set-row2 { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; height: 48px; padding: 0 8px; border-radius: 8px; text-align: left; }
 .set-row2 .tx { display: flex; flex-direction: column; min-width: 0; }
-.set-row2 .t { font: 400 13px/20px var(--ix-sans); color: var(--ix-text); }
+.set-row2 .t { font: 400 14px/20px var(--ix-sans); color: var(--ix-text); }
 .set-row2 .s { font: 400 12px/16px var(--ix-sans); color: var(--ix-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.set-row1 { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 32px; padding: 0 8px; border-radius: 8px; font: 400 13px/20px var(--ix-sans); color: var(--ix-text); text-align: left; }
+.set-row1 { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 32px; padding: 0 8px; border-radius: 8px; font: 400 14px/20px var(--ix-sans); color: var(--ix-text); text-align: left; }
 button.set-row1:hover, button.set-row2:hover { background: rgba(255, 255, 255, 0.05); }
 .set-end { display: inline-flex; align-items: center; gap: 4px; color: var(--ix-faint); }
 .set-line { height: 1px; margin: 6px 0; background: var(--ix-line); }
@@ -686,13 +690,13 @@ button.set-row1:hover, button.set-row2:hover { background: rgba(255, 255, 255, 0
 .preview-head span { font-family: var(--ix-sans); }
 .set-row2.set-toggle { border-top: 0; padding: 0 8px; }
 .set-row1.set-nav, .set-row2.set-nav { margin: 0; width: 100%; font: inherit; }
-.set-row1.set-nav { font: 400 13px/20px var(--ix-sans); }
+.set-row1.set-nav { font: 400 14px/20px var(--ix-sans); }
 .listen-wrap .listen { padding-top: 0; }
-.pick { display: inline-flex; align-items: center; gap: 2px; height: 24px; margin-right: -4px; padding: 0 4px 0 8px; border-radius: 6px; font: 400 13px/20px var(--ix-sans); color: var(--ix-dim); }
+.pick { display: inline-flex; align-items: center; gap: 2px; height: 24px; margin-right: -4px; padding: 0 4px 0 8px; border-radius: 6px; font: 400 14px/20px var(--ix-sans); color: var(--ix-dim); }
 .pick svg { color: var(--ix-faint); }
 .pick:hover, .pick[aria-expanded="true"] { background: rgba(255, 255, 255, 0.08); }
 .set-menu { position: absolute; right: 4px; top: calc(100% - 2px); z-index: 2; width: 112px; padding: 4px; border-radius: 8px; background: var(--ix-bg); box-shadow: var(--ix-shadow); }
-.set-menu .seg-opt { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 28px; padding: 0 8px; border-radius: 4px; background: none; box-shadow: none; font: 400 13px/20px var(--ix-sans); color: var(--ix-dim); text-align: left; }
+.set-menu .seg-opt { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 28px; padding: 0 8px; border-radius: 4px; background: none; box-shadow: none; font: 400 14px/20px var(--ix-sans); color: var(--ix-dim); text-align: left; }
 .set-menu .seg-opt:hover { background: rgba(255, 255, 255, 0.05); color: var(--ix-text); }
 .set-menu .seg-opt[aria-checked="true"] { background: rgba(255, 255, 255, 0.08); color: var(--ix-text); box-shadow: none; }
 .set-menu .seg-opt svg { display: none; }
@@ -702,19 +706,19 @@ button.set-row1:hover, button.set-row2:hover { background: rgba(255, 255, 255, 0
 .switch[aria-checked="true"] .knob { transform: translateX(8px); }
 .listen-line { margin: 0; padding: 0 8px 8px; font: 400 12px/16px var(--ix-sans); color: var(--ix-dim); }
 .listen-ok { color: var(--ix-ok); }
-.listen-msg { margin: 0 8px 8px; padding: 8px 8px 8px 12px; border-radius: 8px; background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); font: 400 13px/20px var(--ix-sans); color: var(--ix-text); }
+.listen-msg { margin: 0 8px 8px; padding: 8px 8px 8px 12px; border-radius: 8px; background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); font: 400 14px/20px var(--ix-sans); color: var(--ix-text); }
 .listen-copy { width: 24px; height: 24px; border-radius: 999px; color: var(--ix-faint); }
 .listen-copy[data-copied] { color: var(--ix-ok); }
-.set-back { margin: 0 0 2px; padding: 0 8px; height: 32px; width: 100%; gap: 6px; border-radius: 8px; font: 600 13px/20px var(--ix-sans); color: var(--ix-text); }
+.set-back { margin: 0 0 2px; padding: 0 8px; height: 32px; width: 100%; gap: 6px; border-radius: 8px; font: 600 14px/20px var(--ix-sans); color: var(--ix-text); }
 .set-back-icon { color: var(--ix-faint); }
 .sc-list { padding: 0; }
 .sc-row { height: 32px; padding: 0 8px; gap: 12px; }
-.sc-label { font: 400 13px/20px var(--ix-sans); color: var(--ix-text); }
-.sc-hold, .sc-pointer { font: 400 13px/20px var(--ix-sans); color: var(--ix-dim); margin-right: 4px; }
+.sc-label { font: 400 14px/20px var(--ix-sans); color: var(--ix-text); }
+.sc-hold, .sc-pointer { font: 400 14px/20px var(--ix-sans); color: var(--ix-dim); margin-right: 4px; }
 .sc-keys { gap: 4px; }
 .sc-or { margin: 0 2px; font: 400 12px/16px var(--ix-sans); color: var(--ix-faint); }
-.cap { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 4px; background: rgba(255, 255, 255, 0.08); box-shadow: none; font: 400 11px/16px var(--ix-sans); color: var(--ix-text); }
-.cap.letter { font: 400 11px/16px var(--ix-sans); }
+.cap { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 4px; background: rgba(255, 255, 255, 0.08); box-shadow: none; font: 400 10px/16px var(--ix-sans); color: var(--ix-text); }
+.cap.letter { font: 400 10px/16px var(--ix-sans); }
 .cap[data-down] { background: rgba(255, 61, 138, 0.2); box-shadow: inset 0 0 0 1px rgba(255, 61, 138, 0.65); }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,6 +1,6 @@
 /* Syntax colours for a CSS value, as DOM (no innerHTML). A token reads as a
    chip with its name (`var(--text-sm)` → [text-sm]) so a linked value stands
-   apart from a typed-in one at a glance; numbers are amber, keywords violet,
+   apart from a typed-in one at a glance; a number's unit is its own span,
    colours (hex, rgb, hsl, oklch…) get a swatch. Copying still gives the CSS exactly as written. */
 import { h } from '../core/dom'
 
@@ -57,7 +57,10 @@ export function highlight(value: string, tokenMax = TOKEN_MAX): DocumentFragment
       f.appendChild(swatch(c))
       if (approx) f.appendChild(h('span', { class: 'c-approx' }, '≈'))
       span('c-hex', c)
-    } else if (m[6]) span('c-num', m[6] + (m[7] ?? ''))
+    } else if (m[6]) {
+      /* The unit in its own span, so it can read a shade dimmer than the number (14px). */
+      f.appendChild(h('span', { class: 'c-num' }, m[6], m[7] ? h('span', { class: 'c-unit' }, m[7]) : null))
+    }
     else if (m[8]) span('c-fn', m[8])
     else if (m[9]) span('c-kw', m[9])
     else span('c-punct', m[10] ?? m[0])
